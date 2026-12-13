@@ -36,9 +36,9 @@ async function call(method, payload) {
 export default async function telegram(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (!secret || !process.env.TELEGRAM_BOT_TOKEN || !process.env.TELEGRAM_CHAT_ID) {
-    return res.status(503).json({ error: 'not configured' });
-  }
+  // Names only, never values: says which setting is missing in this deployment.
+  const missing = ['TELEGRAM_WEBHOOK_SECRET', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'].filter((k) => !process.env[k]);
+  if (missing.length) return res.status(503).json({ error: 'not configured', missing });
   if (!sameSecret(req.headers['x-telegram-bot-api-secret-token'], secret)) {
     return res.status(401).json({ error: 'unauthorized' });
   }
