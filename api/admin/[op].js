@@ -8,9 +8,10 @@
 import refund from '../_admin/refund.js';
 import health from '../_admin/health.js';
 import setPassword from '../_admin/set-password.js';
+import telegram from '../_admin/telegram.js';
 import { panelCors } from '../_staffAuth.js';
 
-const HANDLERS = { refund, health, 'set-password': setPassword };
+const HANDLERS = { refund, health, 'set-password': setPassword, telegram };
 
 export default async function handler(req, res) {
   const op = HANDLERS[String(req.query?.op || '')];
