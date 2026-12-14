@@ -1,0 +1,286 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Everything the app reads from the environment is set before it is loaded.
+process.env.NODE_ENV = 'test';
+process.env.TEST_MODE = 'true';
+process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-123';
+process.env.ROUTING_URL = 'http://127.0.0.1:9';      // unreachable: forces the labelled straight-line estimate
+process.env.NOMINATIM_URL = 'http://127.0.0.1:9';
+process.env.PICKUP_RADIUS_M = '500';
+process.env.SEARCH_TIMEOUT_SEC = '180';
+process.env.OTP_MAX_ATTEMPTS = '3';
+process.env.BOOTSTRAP_ADMIN_EMAIL = 'admin@test.local';
+process.env.BOOTSTRAP_ADMIN_PASSWORD = 'Boot1234';
+process.env.BOOTSTRAP_DRIVER_EMAIL = 'driver@test.local';
+process.env.BOOTSTRAP_DRIVER_PASSWORD = 'Boot5678';
+delete process.env.DATABASE_URL;
+
+const { startDevDb } = await import('../src/devdb.js');
+const { start } = await import('../src/index.js');
+const { query } = await import('../src/db.js');
+const { Client, allClients } = await import('./helpers.js');
+
+let app, db, base;
+const PICK = { lat: 14.9651, lng: 74.7105, address: 'Main Road, Yellapur' };
+const DROP = { lat: 14.9801, lng: 74.7305, address: 'Bus Stand, Yellapur' };
+
+before(async () => {
+  db = await startDevDb({ port: 54330, persist: false });
+  app = await start({ port: 0, databaseUrl: db.url });
+  base = `http://localhost:${app.port}`;
+});
+after(async () => { allClients.forEach((c) => c.close()); await app?.stop(); await db?.stop(); });
+
+async function staff(email, password) {
+  const c = new Client(base);
+  const r = await c.post('/api/auth/login', { email, password });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return { c, user: r.body.user };
+}
+async function readyDriver() {
+  const { c } = await staff('driver@test.local', 'Boot5678');
+  let r = await c.get('/api/driver/state');
+  assert.equal(r.status, 403, 'first-login account must change password first');
+  r = await c.post('/api/auth/change-password', { current_password: 'Boot5678', new_password: 'Driver2024x' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return c;
+}
+async function readyAdmin() {
+  const { c } = await staff('admin@test.local', 'Boot1234');
+  const r = await c.post('/api/auth/change-password', { current_password: 'Boot1234', new_password: 'Admin2024x' });
+  assert.equal(r.status, 200);
+  return c;
+}
+async function newCustomer(name = 'Ravi', phone = '9876543210') {
+  const c = new Client(base);
+  const r = await c.post('/api/customer/session', { name, phone });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  return c;
+}
+
+test('bootstrap accounts need a password change; passwords are stored hashed', async () => {
+  const { rows } = await query("SELECT password_hash, must_change_password FROM users WHERE email = 'admin@test.local'");
+  assert.match(rows[0].password_hash, /^\$2[aby]\$/);
+  assert.notEqual(rows[0].password_hash, 'Boot1234');
+  assert.equal(rows[0].must_change_password, true);
+  const c = new Client(base);
+  assert.equal((await c.post('/api/auth/login', { email: 'admin@test.local', password: 'wrong' })).status, 401);
+});
+
+test('roles are enforced: nobody reaches another role\'s API', async () => {
+  const anon = new Client(base);
+  assert.equal((await anon.get('/api/admin/stats')).status, 401);
+  assert.equal((await anon.get('/api/driver/state')).status, 401);
+  assert.equal((await anon.post('/api/customer/bookings', {})).status, 401);
+  const d = await readyDriver();
+  assert.equal((await d.get('/api/admin/stats')).status, 403);
+  const cust = await newCustomer('Asha', '9000000001');
+  assert.equal((await cust.get('/api/admin/stats')).status, 401);
+  assert.equal((await cust.get('/api/driver/state')).status, 401);
+});
+
+test('the server works out the fare, and the admin can change the price', async () => {
+  const admin = await readyAdmin();
+  const cust = await newCustomer('Fare', '9000000002');
+  const q1 = await cust.post('/api/quote', { pickup: PICK, drop: DROP });
+  assert.equal(q1.status, 200);
+  assert.ok(q1.body.distance_km > 0 && q1.body.fare >= 50);
+  assert.equal(q1.body.route_source, 'estimate');
+
+  const put = await admin.put('/api/admin/fare', { base_fare: 100, min_fare: 150, per_km: 20, waiting_per_min: 2, free_wait_minutes: 3, additional_charge: 10, additional_label: 'Night' });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  const q2 = await cust.post('/api/quote', { pickup: PICK, drop: DROP });
+  assert.equal(q2.body.fare, Math.round(Math.max(150, 100 + 20 * q2.body.distance_km) + 10));
+  assert.notEqual(q2.body.fare, q1.body.fare);
+  // Booking at a fare the customer was not shown is refused.
+  const stale = await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP, expected_fare: q1.body.fare });
+  assert.equal(stale.status, 409);
+  assert.equal(stale.body.code, 'fare_changed');
+  // A fare sent from the browser is ignored.
+  const hack = await cust.post('/api/quote', { pickup: PICK, drop: DROP, fare: 1 });
+  assert.equal(hack.body.fare, q2.body.fare);
+  // Outside Yellapur is refused.
+  const far = await cust.post('/api/quote', { pickup: PICK, drop: { lat: 15.35, lng: 75.12 } });
+  assert.equal(far.status, 422);
+  assert.ok((await query("SELECT 1 FROM audit_logs WHERE action = 'fare.update'")).rows.length >= 1);
+});
+
+test('FULL RIDE: book, alert, race for acceptance, track, OTP, complete, admin sees it', async () => {
+  const admin = await readyAdmin().catch(async () => (await staff('admin@test.local', 'Admin2024x')).c);
+  const driver = await (async () => { const { c } = await staff('driver@test.local', 'Driver2024x'); return c; })();
+
+  // A second driver, to prove only one can win.
+  const add = await admin.post('/api/admin/drivers', { email: 'second@test.local', name: 'Second Driver', phone: '9111111111', password: 'Temp12345', vehicle: { type: 'Auto', plate: 'KA 31 B 2222' } });
+  assert.equal(add.status, 201, JSON.stringify(add.body));
+  const d2 = new Client(base);
+  assert.equal((await d2.post('/api/auth/login', { email: 'second@test.local', password: 'Temp12345' })).status, 200);
+  assert.equal((await d2.post('/api/auth/change-password', { current_password: 'Temp12345', new_password: 'Second2024x' })).status, 200);
+
+  const s1 = await driver.connect();
+  const s2 = await d2.connect();
+  assert.equal((await driver.post('/api/driver/online', { online: true })).status, 200);
+  assert.equal((await d2.post('/api/driver/online', { online: true })).status, 200);
+  await driver.post('/api/driver/location', { lat: 14.9600, lng: 74.7000 });
+
+  const cust = await newCustomer('Ravi Kumar', '9876543210');
+  const sc = await cust.connect();
+  const sa = await admin.connect();
+
+  // 4,5. book -> both drivers are alerted at once
+  const booked = await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP });
+  assert.equal(booked.status, 201, JSON.stringify(booked.body));
+  const bk = booked.body.booking;
+  assert.match(bk.code, /^YLP\d{4,}$/);
+  assert.equal(bk.status, 'DRIVER_SEARCHING');
+  assert.match(bk.otp, /^\d{4}$/, 'customer is shown the pickup code');
+  const offer1 = await s1.waitFor('ride:new', (p) => p.id === bk.id);
+  await s2.waitFor('ride:new', (p) => p.id === bk.id);
+  assert.equal(offer1.fare, bk.fare);
+  assert.equal(offer1.customer, undefined, 'a request does not reveal who the customer is');
+  assert.equal(offer1.otp, undefined);
+
+  // a second booking while one is live is refused
+  assert.equal((await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).status, 409);
+
+  // 7. two drivers press ACCEPT at the same moment: exactly one wins
+  const [a1, a2] = await Promise.all([
+    driver.post(`/api/driver/bookings/${bk.id}/accept`),
+    d2.post(`/api/driver/bookings/${bk.id}/accept`),
+  ]);
+  assert.deepEqual([a1.status, a2.status].sort(), [200, 409], `got ${a1.status}/${a2.status}`);
+  const winner = a1.status === 200 ? driver : d2;
+  const loser = a1.status === 200 ? d2 : driver;
+  assert.equal((await query('SELECT count(*)::int AS n FROM ride_history WHERE booking_id = $1 AND to_status = $2', [bk.id, 'DRIVER_ACCEPTED'])).rows[0].n, 1);
+
+  // 8. customer sees the rider accepted, with details
+  const acc = await sc.waitFor('booking:update', (p) => p.id === bk.id && p.status === 'DRIVER_ACCEPTED');
+  assert.ok(acc.driver.name && acc.driver.vehicle);
+  const gone = await (a1.status === 200 ? s2 : s1).waitFor('ride:gone', (p) => p.id === bk.id);
+  assert.equal(gone.status, 'DRIVER_ACCEPTED');
+  assert.equal((await loser.post(`/api/driver/bookings/${bk.id}/start`)).status, 404, 'the other driver cannot touch this ride');
+
+  // the driver sees the customer only now, and never the code
+  const dstate = await winner.get('/api/driver/state');
+  assert.equal(dstate.body.active.customer.name, 'Ravi Kumar');
+  assert.equal(JSON.stringify(dstate.body).includes(bk.otp), false, 'the code never reaches the driver');
+
+  // 9. live tracking
+  const winnerSocket = winner === driver ? s1 : s2;
+  assert.equal((await winner.post(`/api/driver/bookings/${bk.id}/start`)).status, 200);
+  await winner.post('/api/driver/location', { lat: 14.9620, lng: 74.7050 });
+  const loc = await sc.waitFor('driver:location', (p) => p.id === bk.id);
+  assert.equal(loc.to, 'pickup');
+  assert.ok(loc.distance_km > 0 && loc.eta_min >= 1);
+  const cview = (await cust.get(`/api/customer/bookings/${bk.id}`)).body.booking;
+  assert.equal(cview.driver.location.lat, 14.9620);
+  assert.equal(cview.status, 'DRIVER_ARRIVING');
+
+  // 11,12. OTP: too far, wrong, then right
+  assert.equal((await winner.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 409, 'not at the pickup yet');
+  await winner.post('/api/driver/location', { lat: PICK.lat + 0.0005, lng: PICK.lng });
+  await sc.waitFor('booking:arrived', (p) => p.id === bk.id);
+  const wrong = bk.otp === '0000' ? '1111' : '0000';
+  const w1 = await winner.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: wrong });
+  assert.equal(w1.status, 400);
+  assert.equal((await query('SELECT status FROM bookings WHERE id = $1', [bk.id])).rows[0].status, 'DRIVER_ARRIVING');
+  const ok = await winner.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  assert.equal(ok.body.booking.status, 'RIDE_IN_PROGRESS');
+  const inprog = await sc.waitFor('booking:update', (p) => p.id === bk.id && p.status === 'RIDE_IN_PROGRESS');
+  assert.equal(inprog.otp, null, 'the code is hidden once used');
+
+  // 13,14. drive to the destination and complete
+  await winner.post('/api/driver/location', { lat: 14.9700, lng: 74.7150 });
+  await winner.post('/api/driver/location', { lat: DROP.lat, lng: DROP.lng });
+  const done = await winner.post(`/api/driver/bookings/${bk.id}/complete`);
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.equal(done.body.booking.status, 'COMPLETED');
+  assert.ok(done.body.booking.final_fare >= bk.fare);
+  const fin = await sc.waitFor('booking:update', (p) => p.id === bk.id && p.status === 'COMPLETED');
+  assert.equal(fin.final_fare, done.body.booking.final_fare);
+  // completing again is refused
+  assert.equal((await winner.post(`/api/driver/bookings/${bk.id}/complete`)).status, 409);
+
+  // 17. admin sees it
+  const stats = (await admin.get('/api/admin/stats')).body;
+  assert.ok(stats.completed_rides >= 1 && stats.total_fare_recorded >= bk.fare);
+  const list = (await admin.get('/api/admin/bookings?filter=completed')).body.bookings;
+  const mine = list.find((b) => b.id === bk.id);
+  assert.ok(mine && mine.customer.name === 'Ravi Kumar' && mine.driver.name);
+  const hist = (await admin.get(`/api/admin/bookings/${bk.id}`)).body.history.map((h) => h.to_status);
+  assert.deepEqual(hist, ['BOOKING_CREATED', 'DRIVER_SEARCHING', 'DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'PICKUP_OTP_VERIFIED', 'RIDE_IN_PROGRESS', 'COMPLETED']);
+  // driver is free again, and Telegram messages were produced (test mode)
+  assert.equal((await winner.get('/api/driver/state')).body.active, null);
+  // Telegram messages are recorded in the background (they never hold up a ride), so give them a moment.
+  const want = ['NEW YLP TAXI BOOKING', 'DRIVER ACCEPTED', 'PICKUP VERIFIED', 'RIDE COMPLETED'];
+  let msgs = [];
+  for (let i = 0; i < 20; i++) {
+    msgs = (await query("SELECT message FROM notifications WHERE booking_id = $1 AND audience = 'admin'", [bk.id])).rows.map((r) => r.message);
+    if (want.every((w) => msgs.some((m) => m.includes(w)))) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.ok(msgs.some((m) => m.startsWith('🚕 NEW YLP TAXI BOOKING') && m.includes(bk.code)), 'booking message');
+  for (const w of want) assert.ok(msgs.some((m) => m.includes(w)), w);
+
+  // a customer cannot read someone else's ride
+  const other = await newCustomer('Other', '9000000099');
+  assert.equal((await other.get(`/api/customer/bookings/${bk.id}`)).status, 404);
+  [driver, d2, cust, admin].forEach((c) => c.close());
+});
+
+test('OTP: locks after too many wrong tries; the customer can make a new one', async () => {
+  const { c: driver } = await staff('driver@test.local', 'Driver2024x');
+  await driver.post('/api/driver/online', { online: true });
+  await driver.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng });
+  const cust = await newCustomer('Otp Tester', '9000000003');
+  const bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/start`);
+  const wrong = bk.otp === '0000' ? '1111' : '0000';
+  for (let i = 0; i < 3; i++) await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: wrong });
+  const locked = await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp });
+  assert.equal(locked.status, 429, 'even the right code is refused once locked');
+  const regen = await cust.post(`/api/customer/bookings/${bk.id}/otp/regenerate`);
+  assert.equal(regen.status, 200);
+  const fresh = regen.body.booking.otp;
+  assert.match(fresh, /^\d{4}$/);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: fresh })).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/complete`);
+  driver.close(); cust.close();
+});
+
+test('cancel, expiry and offline rules', async () => {
+  const { c: driver } = await staff('driver@test.local', 'Driver2024x');
+  const cust = await newCustomer('Cancel Tester', '9000000004');
+  const bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  // an offline driver cannot accept
+  await driver.post('/api/driver/online', { online: false });
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 409);
+  // customer cancels while searching
+  const c1 = await cust.post(`/api/customer/bookings/${bk.id}/cancel`, { reason: 'changed my mind' });
+  assert.equal(c1.status, 200);
+  assert.equal(c1.body.booking.status, 'CANCELLED');
+  assert.equal((await cust.post(`/api/customer/bookings/${bk.id}/cancel`)).status, 409);
+
+  // unanswered requests expire
+  const bk2 = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  await query("UPDATE bookings SET expires_at = now() - interval '1 second' WHERE id = $1", [bk2.id]);
+  const { expireStale } = await import('../src/rides.js');
+  assert.equal(await expireStale(), 1);
+  assert.equal((await cust.get(`/api/customer/bookings/${bk2.id}`)).body.booking.status, 'NO_DRIVER_AVAILABLE');
+  // and an expired request can no longer be accepted
+  await driver.post('/api/driver/online', { online: true });
+  assert.equal((await driver.post(`/api/driver/bookings/${bk2.id}/accept`)).status, 409);
+  driver.close(); cust.close();
+});
+
+test('input is validated', async () => {
+  const cust = new Client(base);
+  assert.equal((await cust.post('/api/customer/session', { name: 'X', phone: '123' })).status, 400);
+  assert.equal((await cust.post('/api/customer/session', { name: 'Good Name', phone: '+91 98765 43211' })).status, 200);
+  assert.equal((await cust.post('/api/quote', { pickup: { lat: 'a', lng: 1 }, drop: DROP })).status, 400);
+  assert.equal((await cust.post('/api/customer/bookings', { pickup: PICK })).status, 400);
+  assert.equal((await cust.get('/api/customer/bookings/not-a-uuid')).status, 404);
+  assert.equal((await new Client(base).post('/api/auth/login', { email: 'nope', password: 'x' })).status, 400);
+});

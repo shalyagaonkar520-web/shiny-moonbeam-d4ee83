@@ -1,0 +1,29 @@
+# docker compose up -d --build   (reads .env in this folder)
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ylp
+      POSTGRES_USER: ylp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale=C
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ylp -d ylp"]
+      interval: 5s
+      retries: 10
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://ylp:${POSTGRES_PASSWORD}@db:5432/ylp
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+volumes:
+  pgdata:

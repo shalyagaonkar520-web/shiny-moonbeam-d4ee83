@@ -1,0 +1,191 @@
+import express from 'express';
+import { z } from 'zod';
+import { query, tx } from '../db.js';
+import { HttpError, wrap } from '../util.js';
+import { requireReady, hashPassword, passwordProblem } from '../auth.js';
+import { audit } from '../audit.js';
+import { adminView, cancelBooking, loadBooking, LIVE } from '../rides.js';
+import { currentFareSettings } from '../fare.js';
+import { emitAll } from '../realtime.js';
+import { config } from '../config.js';
+
+export const adminRouter = express.Router();
+adminRouter.use(requireReady('admin'));
+
+const uuid = z.string().uuid();
+adminRouter.param('id', (_req, _res, next, id) => next());
+
+adminRouter.get('/stats', wrap(async (_req, res) => {
+  const c = (await query(`
+    SELECT count(*) AS total,
+           count(*) FILTER (WHERE status = ANY($1)) AS active,
+           count(*) FILTER (WHERE status = 'COMPLETED') AS completed,
+           count(*) FILTER (WHERE status = 'CANCELLED') AS cancelled,
+           count(*) FILTER (WHERE status IN ('EXPIRED','NO_DRIVER_AVAILABLE')) AS unanswered,
+           COALESCE(sum(final_fare) FILTER (WHERE status = 'COMPLETED'), 0) AS fare_recorded
+      FROM bookings`, [LIVE])).rows[0];
+  const d = (await query(`
+    SELECT count(*) FILTER (WHERE u.active) AS drivers,
+           count(*) FILTER (WHERE u.active AND dr.is_online) AS online,
+           count(*) FILTER (WHERE u.active AND dr.is_online AND NOT EXISTS
+             (SELECT 1 FROM bookings b WHERE b.driver_id = dr.id AND b.status IN ('DRIVER_ACCEPTED','DRIVER_ARRIVING','PICKUP_OTP_VERIFIED','RIDE_IN_PROGRESS'))) AS available
+      FROM drivers dr JOIN users u ON u.id = dr.user_id`)).rows[0];
+  res.json({
+    total_bookings: c.total, active_rides: c.active, completed_rides: c.completed, cancelled_rides: c.cancelled, unanswered: c.unanswered,
+    total_fare_recorded: c.fare_recorded, drivers: d.drivers, online_drivers: d.online, available_drivers: d.available,
+  });
+}));
+
+// ---- fares ------------------------------------------------------------------------------
+adminRouter.get('/fare', wrap(async (_req, res) => res.json({ fare: await currentFareSettings() })));
+
+const money = z.number().min(0).max(100000);
+const fareBody = z.object({
+  base_fare: money, min_fare: money, per_km: money, waiting_per_min: money,
+  free_wait_minutes: z.number().int().min(0).max(120),
+  additional_charge: money, additional_label: z.string().trim().max(60).default(''),
+});
+adminRouter.put('/fare', wrap(async (req, res) => {
+  const b = fareBody.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, 'Check the fare values: numbers, zero or more.');
+  const f = b.data;
+  const { rows } = await query(
+    `INSERT INTO fare_settings (base_fare, min_fare, per_km, waiting_per_min, free_wait_minutes, additional_charge, additional_label, updated_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [f.base_fare, f.min_fare, f.per_km, f.waiting_per_min, f.free_wait_minutes, f.additional_charge, f.additional_label, req.user.id]);
+  await audit(req, 'fare.update', 'fare_settings', rows[0].id, f);
+  const pub = { base_fare: f.base_fare, min_fare: f.min_fare, per_km: f.per_km, waiting_per_min: f.waiting_per_min, free_wait_minutes: f.free_wait_minutes, additional_charge: f.additional_charge, additional_label: f.additional_label };
+  emitAll('fare:update', pub);
+  res.json({ fare: rows[0] });
+}));
+
+// ---- bookings ---------------------------------------------------------------------------
+const BOOKING_LIST = `
+  SELECT b.*, c.name AS customer_name, c.phone AS customer_phone, u.name AS driver_name, u.phone AS driver_phone,
+         d.last_lat, d.last_lng, v.type AS v_type, v.make_model AS v_model, v.plate AS v_plate, v.color AS v_color,
+         NULL::boolean AS otp_verified_at, NULL::text AS otp_enc
+    FROM bookings b JOIN customers c ON c.id = b.customer_id
+    LEFT JOIN drivers d ON d.id = b.driver_id LEFT JOIN users u ON u.id = d.user_id LEFT JOIN vehicles v ON v.id = b.vehicle_id`;
+
+adminRouter.get('/bookings', wrap(async (req, res) => {
+  const filter = String(req.query.filter || 'all');
+  const where = { all: 'TRUE', active: 'b.status = ANY($1)', completed: "b.status = 'COMPLETED'", cancelled: "b.status IN ('CANCELLED','EXPIRED','NO_DRIVER_AVAILABLE')" }[filter];
+  if (!where) throw new HttpError(400, 'Unknown filter.');
+  const { rows } = await query(`${BOOKING_LIST} WHERE ${where} ORDER BY b.created_at DESC LIMIT 200`, filter === 'active' ? [LIVE] : []);
+  res.json({ bookings: rows.map(adminView) });
+}));
+
+adminRouter.get('/bookings/:id', wrap(async (req, res) => {
+  if (!uuid.safeParse(req.params.id).success) throw new HttpError(404, 'Ride not found.');
+  const b = await loadBooking(req.params.id);
+  if (!b) throw new HttpError(404, 'Ride not found.');
+  const hist = (await query('SELECT from_status, to_status, actor_type, note, created_at FROM ride_history WHERE booking_id = $1 ORDER BY id', [b.id])).rows;
+  res.json({ booking: adminView(b), history: hist });
+}));
+
+adminRouter.post('/bookings/:id/cancel', wrap(async (req, res) => {
+  if (!uuid.safeParse(req.params.id).success) throw new HttpError(404, 'Ride not found.');
+  const b = await cancelBooking({ type: 'admin', id: req.user.id }, req.params.id, String(req.body?.reason || 'Cancelled by admin').slice(0, 200));
+  await audit(req, 'booking.cancel', 'booking', b.code);
+  res.json({ booking: adminView(b) });
+}));
+
+// ---- drivers ----------------------------------------------------------------------------
+const DRIVER_LIST = `
+  SELECT dr.id, u.id AS user_id, u.email, u.name, u.phone, u.active, u.must_change_password, dr.is_online, dr.last_lat, dr.last_lng, dr.last_seen_at,
+         v.id AS vehicle_id, v.type, v.make_model, v.plate, v.color,
+         EXISTS (SELECT 1 FROM bookings b WHERE b.driver_id = dr.id AND b.status IN ('DRIVER_ACCEPTED','DRIVER_ARRIVING','PICKUP_OTP_VERIFIED','RIDE_IN_PROGRESS')) AS on_ride
+    FROM drivers dr JOIN users u ON u.id = dr.user_id
+    LEFT JOIN LATERAL (SELECT * FROM vehicles WHERE driver_id = dr.id AND active ORDER BY id LIMIT 1) v ON TRUE`;
+const driverOut = (r) => ({
+  id: r.id, email: r.email, name: r.name, phone: r.phone, active: r.active, must_change_password: r.must_change_password,
+  is_online: r.is_online, on_ride: r.on_ride, location: r.last_lat != null ? { lat: r.last_lat, lng: r.last_lng, at: r.last_seen_at } : null,
+  vehicle: r.vehicle_id ? { type: r.type, make_model: r.make_model, plate: r.plate, color: r.color } : null,
+});
+
+adminRouter.get('/drivers', wrap(async (_req, res) => {
+  const { rows } = await query(DRIVER_LIST + ' ORDER BY u.created_at');
+  res.json({ drivers: rows.map(driverOut) });
+}));
+
+const vehicleBody = z.object({
+  type: z.string().trim().max(30).default('Car'), make_model: z.string().trim().max(60).default(''),
+  plate: z.string().trim().max(20).default(''), color: z.string().trim().max(30).default(''),
+});
+const phoneField = z.string().trim().max(20).regex(/^[0-9+\s-]*$/, 'Phone can only have digits.').default('');
+const newDriver = z.object({
+  email: z.string().trim().toLowerCase().email(), name: z.string().trim().min(2).max(60), phone: phoneField,
+  password: z.string().max(128), vehicle: vehicleBody.default({}),
+});
+
+adminRouter.post('/drivers', wrap(async (req, res) => {
+  const b = newDriver.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, b.error.issues[0]?.message || 'Check the driver details.');
+  const problem = passwordProblem(b.data.password, b.data.email);
+  if (problem) throw new HttpError(400, problem);
+  const hash = await hashPassword(b.data.password);
+  let id;
+  try {
+    id = await tx(async (db) => {
+      const u = (await db.query(`INSERT INTO users (email, password_hash, role, name, phone, must_change_password) VALUES ($1,$2,'driver',$3,$4,TRUE) RETURNING id`,
+        [b.data.email, hash, b.data.name, b.data.phone])).rows[0];
+      const d = (await db.query('INSERT INTO drivers (user_id) VALUES ($1) RETURNING id', [u.id])).rows[0];
+      const v = b.data.vehicle;
+      await db.query('INSERT INTO vehicles (driver_id, type, make_model, plate, color) VALUES ($1,$2,$3,$4,$5)', [d.id, v.type, v.make_model, v.plate, v.color]);
+      return d.id;
+    });
+  } catch (e) {
+    if (e.code === '23505') throw new HttpError(409, 'A user with this email already exists.');
+    throw e;
+  }
+  await audit(req, 'driver.create', 'driver', id, { email: b.data.email });
+  const { rows } = await query(DRIVER_LIST + ' WHERE dr.id = $1', [id]);
+  res.status(201).json({ driver: driverOut(rows[0]) });
+}));
+
+const patchDriver = z.object({
+  name: z.string().trim().min(2).max(60).optional(), phone: phoneField.optional(), active: z.boolean().optional(),
+  vehicle: vehicleBody.partial().optional(), reset_password: z.string().max(128).optional(),
+});
+adminRouter.patch('/drivers/:id', wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) throw new HttpError(404, 'Driver not found.');
+  const b = patchDriver.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, b.error.issues[0]?.message || 'Check the details.');
+  const cur = (await query(DRIVER_LIST + ' WHERE dr.id = $1', [id])).rows[0];
+  if (!cur) throw new HttpError(404, 'Driver not found.');
+  const p = b.data;
+  await tx(async (db) => {
+    if (p.name !== undefined || p.phone !== undefined || p.active !== undefined) {
+      await db.query('UPDATE users SET name = COALESCE($2, name), phone = COALESCE($3, phone), active = COALESCE($4, active), updated_at = now() WHERE id = $1', [cur.user_id, p.name ?? null, p.phone ?? null, p.active ?? null]);
+    }
+    if (p.active === false) await db.query('UPDATE drivers SET is_online = FALSE, updated_at = now() WHERE id = $1', [id]);
+    if (p.reset_password) {
+      const problem = passwordProblem(p.reset_password, cur.email);
+      if (problem) throw new HttpError(400, problem);
+      await db.query('UPDATE users SET password_hash = $2, must_change_password = TRUE, failed_logins = 0, locked_until = NULL, updated_at = now() WHERE id = $1', [cur.user_id, await hashPassword(p.reset_password)]);
+    }
+    if (p.vehicle) {
+      const v = { type: cur.type ?? 'Car', make_model: cur.make_model ?? '', plate: cur.plate ?? '', color: cur.color ?? '', ...p.vehicle };
+      if (cur.vehicle_id) await db.query('UPDATE vehicles SET type=$2, make_model=$3, plate=$4, color=$5, updated_at = now() WHERE id = $1', [cur.vehicle_id, v.type, v.make_model, v.plate, v.color]);
+      else await db.query('INSERT INTO vehicles (driver_id, type, make_model, plate, color) VALUES ($1,$2,$3,$4,$5)', [id, v.type, v.make_model, v.plate, v.color]);
+    }
+  });
+  await audit(req, 'driver.update', 'driver', id, { ...p, reset_password: p.reset_password ? '(set)' : undefined });
+  const { rows } = await query(DRIVER_LIST + ' WHERE dr.id = $1', [id]);
+  res.json({ driver: driverOut(rows[0]) });
+}));
+
+// ---- live map ---------------------------------------------------------------------------
+adminRouter.get('/live', wrap(async (_req, res) => {
+  const drivers = (await query(DRIVER_LIST + ' WHERE dr.is_online AND u.active')).rows.map(driverOut);
+  const rides = (await query(`${BOOKING_LIST} WHERE b.status = ANY($1) ORDER BY b.created_at`, [LIVE])).rows.map(adminView);
+  res.json({ drivers, rides, center: config.center });
+}));
+
+adminRouter.get('/audit', wrap(async (_req, res) => {
+  const { rows } = await query(
+    `SELECT a.id, a.action, a.target_type, a.target_id, a.details, a.created_at, u.email AS actor
+       FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.id DESC LIMIT 100`);
+  res.json({ logs: rows });
+}));
