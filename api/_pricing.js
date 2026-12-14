@@ -33,6 +33,18 @@ const HOTELS = [
 // src/utils/orderHotels.ts. The name is the part anyone sees.
 const OWN_KITCHEN = { id: 'moms-magic', name: 'Minto Kitchen' };
 
+// The home page's own food menu (ids like ff-2, br-5) is Hotel Al Amin's menu:
+// same dishes, same prices. They are dispatched to Al Amin, not to the
+// Moms Magic Kitchen record that the unassigned "Minto Kitchen" shares.
+// Same rule as src/utils/orderHotels.ts.
+const GENERIC_FOOD_ID = /^(ff|rn|br|mt|st|vg|rt|sp|dr|ck)-\d+$/;
+const AL_AMIN_DISHES = new Set(
+  Object.values(CATALOG).filter((v) => v.hotelId === 'al_amin').map((v) => `${String(v.name).toLowerCase()}|${v.price}`)
+);
+function isAlAminTwin(id, known) {
+  return !!known && !known.hotelId && GENERIC_FOOD_ID.test(String(id || '')) && AL_AMIN_DISHES.has(`${String(known.name).toLowerCase()}|${known.price}`);
+}
+
 function hotelOf(item) {
   return (
     HOTELS.find(
@@ -147,7 +159,7 @@ export async function priceOrder({ items, couponCode, location, origin = KITCHEN
     if (menuName && raw.name && String(raw.name).trim() !== menuName) {
       flags.push(`app sent name "${String(raw.name).slice(0, 60)}" for "${menuName}"`);
     }
-    const hotel = known ? hotelOf({ id: raw.id, hotelId: known.hotelId }) : hotelOf(raw);
+    const hotel = known ? hotelOf({ id: raw.id, hotelId: known.hotelId || (isAlAminTwin(raw.id, known) ? 'al_amin' : undefined) }) : hotelOf(raw);
     return {
       ...raw,
       name: menuName || raw.name,

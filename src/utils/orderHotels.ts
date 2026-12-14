@@ -1,3 +1,5 @@
+import { HOTEL_AL_AMIN_MENU } from '../data/hotelAlAminMenu';
+
 // Single source of truth for working out which partner hotel an order item came from.
 //
 // This used to be copy-pasted three times inside Checkout (WhatsApp message, Telegram
@@ -37,16 +39,28 @@ type AnyItem = {
 } | null | undefined;
 
 /** Which partner hotel does this single cart item belong to? Null for Minto items. */
+// The home page's own food menu (ids like ff-2, br-5, st-3) is Hotel Al Amin's
+// menu: same dishes, same prices. Those dishes are cooked and dispatched by
+// Al Amin, not by the Moms Magic Kitchen panel record. Same rule on the server
+// (api/_pricing.js).
+const GENERIC_FOOD_ID = /^(ff|rn|br|mt|st|vg|rt|sp|dr|ck)-\d+$/;
+const AL_AMIN_DISHES = new Set(
+  HOTEL_AL_AMIN_MENU.flatMap((c) => c.items.map((i) => `${i.name.toLowerCase()}|${i.price}`))
+);
+function isAlAminTwin(item: AnyItem): boolean {
+  return !!item?.id && GENERIC_FOOD_ID.test(item.id) && AL_AMIN_DISHES.has(`${String((item as any).name || '').toLowerCase()}|${(item as any).price}`);
+}
+
 export function getItemHotel(item: AnyItem): PartnerHotel | null {
   if (!item) return null;
-  return (
-    PARTNER_HOTELS.find(
-      (h) =>
-        item.hotelId === h.id ||
-        item.id?.startsWith(h.idPrefix) ||
-        (!!item.description && h.descriptionMatch.some((m) => item.description!.includes(m)))
-    ) || null
+  const direct = PARTNER_HOTELS.find(
+    (h) =>
+      item.hotelId === h.id ||
+      item.id?.startsWith(h.idPrefix) ||
+      (!!item.description && h.descriptionMatch.some((m) => item.description!.includes(m)))
   );
+  if (direct) return direct;
+  return isAlAminTwin(item) ? PARTNER_HOTELS.find((h) => h.id === 'al_amin') || null : null;
 }
 
 /** `" [Hotel Malabar]"` for a hotel item, or `""` for a Minto item. */
