@@ -24,7 +24,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'Which restaurants can I order from?',
-    a: 'Moms Magic Kitchen, Hotel Sankalpa, Hotel Mumtaz, Hotel Malabar, Chetana Masalapuri Center, Coastal Crown and Hotel Al Amin (while it is open).',
+    a: 'Moms Magic Kitchen, Hotel Sankalpa, Hotel Mumtaz, Hotel Malabar, Chetana Masalapuri Center, Coastal Crown, Alameen Veg Cafe, Moidin Vadapav and Hotel Al Amin (while it is open).',
   },
 ];
 
@@ -82,6 +82,8 @@ const RESTAURANTS = [
   { name: 'Chetana Masalapuri Center', path: '/hotel-chetana', note: 'Chaats and snacks, from 4 PM' },
   { name: 'Coastal Crown', path: '/hotel-coastal-crown', note: 'Seafood and tandoor' },
   { name: 'Hotel Al Amin', path: '/hotel-al-amin', note: 'Kebabs, rolls and shawarma, when the restaurant is open' },
+  { name: 'Alameen Veg Cafe', path: '/hotel-alameen-veg-cafe', note: 'Pure veg burgers, sandwiches and ice creams' },
+  { name: 'Moidin Vadapav', path: '/hotel-moidin-vadapav', note: 'Hot bajjis, vadas and samosa' },
 ];
 
 export default function YellapurFoodPage() {

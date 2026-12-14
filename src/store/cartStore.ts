@@ -7,6 +7,7 @@ import toast from 'react-hot-toast';
 import { isMmkOpenNow, isMmkItem, MMK_CLOSED_MESSAGE } from '../lib/mmkHours';
 import { isChatsOpenNow, isChatsItem, CHATS_CLOSED_MESSAGE } from '../lib/chatsHours';
 import { isMmkHalfItem } from '../data/momsMagicKitchenMenu';
+import { minQuantityFor } from '../lib/minQuantity';
 import { useSystemStore } from './systemStore';
 
 interface CartStore {
@@ -86,7 +87,8 @@ export const useCartStore = create<CartStore>()(persist((set, get) => {
           idx === existingIndex ? { ...item, quantity: item.quantity + quantity, subscriptionPlan } : item
         );
       } else {
-        newItems = [...items, { ...product, quantity, subscriptionPlan }];
+        // A dish with a minimum (Moidin Vadapav: 2) goes in at that minimum.
+        newItems = [...items, { ...product, quantity: Math.max(quantity, minQuantityFor(product)), subscriptionPlan }];
       }
       updateCart(newItems);
     },
@@ -100,6 +102,12 @@ export const useCartStore = create<CartStore>()(persist((set, get) => {
     },
     updateQuantity: (productId, quantity) => {
       if (quantity <= 0) {
+        get().removeItem(productId);
+        return;
+      }
+      // Going below a dish's minimum takes it out of the cart (2 -> 1 removes it).
+      const target = get().items.find(i => i.id === productId);
+      if (target && quantity < minQuantityFor(target)) {
         get().removeItem(productId);
         return;
       }

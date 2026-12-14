@@ -24,6 +24,8 @@ const HOTELS = [
   { id: 'malabar', name: 'Hotel Malabar', prefix: 'malabar-', match: ['Hotel Malabar', "Kaka's Hotel Malabar"] },
   { id: 'sankalpa', name: 'Hotel Sankalpa', prefix: 'sankalpa-', match: ['Hotel Sankalpa'] },
   { id: 'chetana-masalapuri-center', name: 'Chetana Masalapuri Center', prefix: 'chetana-', match: ['Chetana Masalapuri Center'] },
+  { id: 'alameen_veg_cafe', name: 'Alameen Veg Cafe', prefix: 'alameen-', match: ['Alameen Veg Cafe'] },
+  { id: 'moidin_vadapav', name: 'Moidin Vadapav', prefix: 'moidin-', match: ['Moidin Vadapav'] },
   { id: 'mintoo-men-s-wear', name: "Mintoo Men's Wear", prefix: 'mw-', match: ["Mintoo Men's Wear"] },
 ];
 // `id` is deliberately not renamed with the rest of the rebrand: it is written

@@ -3,6 +3,7 @@ import { loadAdminAuth } from './_adminAuth.js';
 import { unavailableDishes } from './_dishAvailability.js';
 import { isMmkOpenNow, isMmkLine } from './_mmkHours.js';
 import { isChatsOpenNow, isChatsLine } from './_chatsHours.js';
+import { belowMinimum } from './_minQuantity.js';
 import { adminDb } from './_firebaseAdmin.js';
 import { priceOrder, liveSettings, isHalfPortionLine, SERVICE_RADIUS_KM, COD_MAX_KM } from './_pricing.js';
 import { announceOnce } from './_orderMessage.js';
@@ -151,6 +152,10 @@ export default async function handler(req, res) {
   // Chats (Chetana Masalapuri Center) take orders only from 4 PM IST.
   const hasChats = priced.lines.some(isChatsLine) || items.some(isChatsLine);
   if (hasChats && !isChatsOpenNow()) return bad(res, 409, 'chats_not_open_yet');
+
+  // Dishes with a minimum quantity (Moidin Vadapav: 2 or more of each).
+  const shortLines = belowMinimum(priced.lines);
+  if (shortLines.length) return bad(res, 409, 'min_quantity', { dishes: shortLines.map((l) => l.name) });
 
   // Moms Magic Kitchen half portions are sold only while the admin switch
   // system/settings.mmkHalfPortions is on (off by default).

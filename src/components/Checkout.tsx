@@ -24,6 +24,7 @@ import DishImage from './DishImage';
 import { useDishAvailabilityStore } from '../store/dishAvailabilityStore';
 import { isMmkOpenNow, isMmkItem } from '../lib/mmkHours';
 import { isChatsOpenNow, isChatsItem } from '../lib/chatsHours';
+import { belowMinimum, minQuantityMessage } from '../lib/minQuantity';
 import { isMmkHalfItem } from '../data/momsMagicKitchenMenu';
 import { notifyTelegram } from '../lib/notifyTelegram';
 import { couponDiscountFor, couponGivesFreeDelivery, normaliseIndianMobile, CouponRule } from '../lib/pricing';
@@ -602,6 +603,13 @@ export default function Checkout() {
     // Chats (Chetana) take orders only from 4 PM IST; the server checks too.
     if (!isChatsOpenNow() && activeItems.some((i: any) => isChatsItem(i))) {
       toast.error(orderErrorMessage('chats_not_open_yet'));
+      return;
+    }
+
+    // Dishes with a minimum (Moidin Vadapav: 2 or more of each); the server checks too.
+    const shortDishes = belowMinimum(activeItems as any[]);
+    if (shortDishes.length) {
+      toast.error(minQuantityMessage(shortDishes.map((d: any) => d.name)));
       return;
     }
 

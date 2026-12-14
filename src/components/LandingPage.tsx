@@ -44,7 +44,7 @@ const GOLD_HOTEL_ID = 'moms_magic_kitchen';
 const GOLD_BADGE = 'bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-amber-950';
 const isGold = (product: any) => product?.hotelId === GOLD_HOTEL_ID;
 
-const PARTNER_HOTELS = [
+const PARTNER_HOTELS_LIST = [
   {
     // Featured kitchen: always first, drawn with the gold mark.
     id: 'moms_magic_kitchen',
@@ -117,8 +117,34 @@ const PARTNER_HOTELS = [
     badge: "View Menu",
     image: "/hotel_al_amin.webp",
     hasCustomPhoto: true
+  },
+  {
+    id: 'alameen_veg_cafe',
+    name: "Alameen Veg Cafe",
+    tagline: "Burgers, Sandwiches & Ice Creams",
+    isOpen: true,
+    badge: "View Menu",
+    image: "/menu/vegcafe/cheese-burger.jpg",
+    hasCustomPhoto: true
+  },
+  {
+    id: 'moidin_vadapav',
+    name: "Moidin Vadapav",
+    tagline: "Hot Bajjis, Vadas & Samosa",
+    isOpen: true,
+    badge: "View Menu",
+    image: "/vada_pav.webp",
+    hasCustomPhoto: true
   }
 ];
+
+// Home row order (owner's choice, 2026-12-14): these five first, in this order,
+// then the rest in the order they are listed above.
+const HOTEL_ROW_FIRST = ['moms_magic_kitchen', 'chetana-masalapuri-center', 'al_amin', 'alameen_veg_cafe', 'moidin_vadapav'];
+const PARTNER_HOTELS = [...PARTNER_HOTELS_LIST].sort((a, b) => {
+  const ia = HOTEL_ROW_FIRST.indexOf(a.id), ib = HOTEL_ROW_FIRST.indexOf(b.id);
+  return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+});
 
 // "What's on your mind?" Circular Dish Plates (Matching user's reference photo)
 const WHATS_ON_YOUR_MIND = [
@@ -269,6 +295,14 @@ export default function LandingPage() {
     if (hotel.id === 'chetana-masalapuri-center') {
       if (!chatsOpen) toast(`${hotel.name}: Closed – Opens at ${CHATS_OPENS_AT_LABEL}`, { id: 'chats-closed' });
       navigate('/hotel-chetana');
+      return;
+    }
+    if (hotel.id === 'alameen_veg_cafe') {
+      navigate('/hotel-alameen-veg-cafe');
+      return;
+    }
+    if (hotel.id === 'moidin_vadapav') {
+      navigate('/hotel-moidin-vadapav');
       return;
     }
     if (!hotel.isOpen) {

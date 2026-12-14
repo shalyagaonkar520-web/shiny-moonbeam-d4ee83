@@ -18,6 +18,8 @@ import { HOTEL_COASTAL_CROWN_MENU } from './hotelCoastalCrownMenu';
 import { HOTEL_MALABAR_MENU } from './hotelMalabarMenu';
 import { MOMS_MAGIC_KITCHEN_MENU, MOMS_MAGIC_KITCHEN_IMAGE } from './momsMagicKitchenMenu';
 import { CHETANA_MENU, CHETANA_HOTEL_ID, CHETANA_HOTEL_NAME, CHATS_CATEGORY } from './chetanaMenu';
+import { ALAMEEN_VEG_CAFE_MENU, ALAMEEN_VEG_CAFE_HOTEL_ID, ALAMEEN_VEG_CAFE_HOTEL_NAME } from './alameenVegCafeMenu';
+import { MOIDIN_VADAPAV_MENU, MOIDIN_VADAPAV_HOTEL_ID, MOIDIN_VADAPAV_HOTEL_NAME } from './moidinVadapavMenu';
 
 export interface PartnerHotelProduct extends Product {
   id: string;
@@ -34,6 +36,8 @@ const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 const COASTAL_FALLBACK_IMAGE = '/hotel_coastal_crown_dining.webp';
 const MALABAR_FALLBACK_IMAGE = '/hotel_malabar.webp';
+const ALAMEEN_FALLBACK_IMAGE = '/menu/vegcafe/cheese-burger.jpg';
+const MOIDIN_FALLBACK_IMAGE = '/vada_pav.webp';
 
 function sankalpaItems(): PartnerHotelProduct[] {
   return HOTEL_SANKALPA_MENU.flatMap((category) =>
@@ -152,6 +156,50 @@ function malabarItems(): PartnerHotelProduct[] {
   );
 }
 
+const ALAMEEN_HOME_CATEGORY: Record<string, string> = {
+  Burgers: 'Burgers & Rolls',
+  Sandwiches: 'Fast Food',
+  'Ice Creams': 'Drinks',
+};
+
+function alameenVegCafeItems(): PartnerHotelProduct[] {
+  return ALAMEEN_VEG_CAFE_MENU.flatMap((category) =>
+    category.items.map((item) => ({
+      id: `alameen-${slug(item.name)}`,
+      hotelId: ALAMEEN_VEG_CAFE_HOTEL_ID,
+      hotelName: ALAMEEN_VEG_CAFE_HOTEL_NAME,
+      hotelPath: '/hotel-alameen-veg-cafe',
+      showHotelBadge: true,
+      name: item.name,
+      price: item.price,
+      image: item.image || ALAMEEN_FALLBACK_IMAGE,
+      category: ALAMEEN_HOME_CATEGORY[category.title] || 'Fast Food',
+      type: 'food' as const,
+      isVeg: item.isVeg,
+      description: item.note || `${ALAMEEN_VEG_CAFE_HOTEL_NAME} ${item.name}`,
+    }))
+  );
+}
+
+function moidinVadapavItems(): PartnerHotelProduct[] {
+  return MOIDIN_VADAPAV_MENU.flatMap((category) =>
+    category.items.map((item) => ({
+      id: `moidin-${slug(item.name)}`,
+      hotelId: MOIDIN_VADAPAV_HOTEL_ID,
+      hotelName: MOIDIN_VADAPAV_HOTEL_NAME,
+      hotelPath: '/hotel-moidin-vadapav',
+      showHotelBadge: true,
+      name: item.name,
+      price: item.price,
+      image: item.image || MOIDIN_FALLBACK_IMAGE,
+      category: 'Fast Food',
+      type: 'food' as const,
+      isVeg: item.isVeg,
+      description: item.note || `${MOIDIN_VADAPAV_HOTEL_NAME} ${item.name}`,
+    }))
+  );
+}
+
 /**
  * Sankalpa first, then the remaining hotels -- the home page renders Al Amin's
  * own menu ahead of this list, giving the requested Al Amin -> Sankalpa -> rest
@@ -165,4 +213,6 @@ export const PARTNER_HOTEL_PRODUCTS: PartnerHotelProduct[] = [
   ...mumtazItems(),
   ...coastalCrownItems(),
   ...malabarItems(),
+  ...alameenVegCafeItems(),
+  ...moidinVadapavItems(),
 ];

@@ -26,6 +26,8 @@ export const PARTNER_HOTELS: PartnerHotel[] = [
   // Chetana Masalapuri Center (src/data/chetanaMenu.ts): its orders need a
   // hotels/ record with this id in the panel, like any kitchen.
   { id: 'chetana-masalapuri-center', name: 'Chetana Masalapuri Center', idPrefix: 'chetana-', descriptionMatch: ['Chetana Masalapuri Center'] },
+  { id: 'alameen_veg_cafe', name: 'Alameen Veg Cafe', idPrefix: 'alameen-', descriptionMatch: ['Alameen Veg Cafe'] },
+  { id: 'moidin_vadapav', name: 'Moidin Vadapav', idPrefix: 'moidin-', descriptionMatch: ['Moidin Vadapav'] },
   // The clothing shop (src/data/mensWear.ts). Its orders need a hotels/
   // record with this id in the panel, like any kitchen.
   { id: 'mintoo-men-s-wear', name: "Mintoo Men's Wear", idPrefix: 'mw-', descriptionMatch: ["Mintoo Men's Wear"] },
