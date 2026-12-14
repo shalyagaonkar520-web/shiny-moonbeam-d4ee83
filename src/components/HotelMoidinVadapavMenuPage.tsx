@@ -14,6 +14,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { useCartStore } from '../store/cartStore';
+import { minQuantityFor } from '../lib/minQuantity';
 import { useDishOrderable } from '../store/dishAvailabilityStore';
 import toast from 'react-hot-toast';
 import { playSound, SOUNDS } from '../utils/audio';
@@ -59,7 +60,7 @@ export default function HotelMoidinVadapavMenuPage() {
       isVeg: !!item.isVeg,
       description: item.note || `${MOIDIN_VADAPAV_HOTEL_NAME} ${item.name}`,
     });
-    toast.success(`${item.name} ×2 added! (minimum 2) 🍽️`, {
+    toast.success(minQuantityFor({ id: itemId }) > 1 ? `${item.name} ×${minQuantityFor({ id: itemId })} added! (minimum ${minQuantityFor({ id: itemId })}) 🍽️` : `${item.name} added! 🍽️`, {
       style: {
         background: '#FFFFFF',
         color: '#111827',
@@ -124,7 +125,7 @@ export default function HotelMoidinVadapavMenuPage() {
               </h1>
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-orange-700">
                 <MapPin className="w-3 h-3 text-orange-600" />
-                <span>Yellapur • Hot Bajjis, Vadas &amp; Samosa • Min 2 of each dish</span>
+                <span>Yellapur • Hot Bajjis, Vadas &amp; Samosa • Min 2 of each dish (Mirchi plate: 1)</span>
               </div>
             </div>
           </div>
@@ -324,7 +325,7 @@ export default function HotelMoidinVadapavMenuPage() {
                               onClick={() => handleAddToCart(item, category.title)}
                               className="w-full min-h-[36px] py-1.5 bg-white/95 backdrop-blur-xs text-orange-700 border border-orange-500/40 rounded-xl text-xs font-black uppercase tracking-wider shadow-md hover:bg-orange-600 hover:text-white transition-all active:scale-95 flex items-center justify-center gap-1 cursor-pointer"
                             >
-                              <Plus className="w-3.5 h-3.5" /> ADD (MIN 2)
+                              <Plus className="w-3.5 h-3.5" /> {minQuantityFor({ id: itemId }) > 1 ? 'ADD (MIN 2)' : 'ADD'}
                             </button>
                           ) : (
                             <div className="w-full bg-orange-600 text-white rounded-xl text-xs font-black shadow-md flex items-center justify-between px-0.5">

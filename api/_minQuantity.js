@@ -2,8 +2,11 @@
 export const MOIDIN_ID_PREFIX = 'moidin-';
 export const MOIDIN_HOTEL_ID = 'moidin_vadapav';
 export const MOIDIN_MIN_QTY = 2;
+export const MOIDIN_PLATE_PREFIX = 'moidin-mirchi-bajji-plate';
 
 export function minQuantityFor(item) {
+  // The Mirchi Bajji plate (10 pieces) is already a portion: 1 is enough.
+  if (String(item?.id || '').startsWith(MOIDIN_PLATE_PREFIX)) return 1;
   if (item?.hotelId === MOIDIN_HOTEL_ID || String(item?.id || '').startsWith(MOIDIN_ID_PREFIX)) return MOIDIN_MIN_QTY;
   return 1;
 }
