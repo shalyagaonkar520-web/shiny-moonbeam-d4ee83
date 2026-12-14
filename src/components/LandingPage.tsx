@@ -21,6 +21,8 @@ import { useSEO } from '../utils/seo';
 import DishImage from './DishImage';
 import { PARTNER_HOTEL_PRODUCTS } from '../data/partnerHotelItems';
 import AdUnit from './AdUnit';
+import { MOIDIN_VADAPAV_MENU } from '../data/moidinVadapavMenu';
+import { ALAMEEN_VEG_CAFE_MENU } from '../data/alameenVegCafeMenu';
 import { useDishOrderable } from '../store/dishAvailabilityStore';
 import { useMmkOpen, isMmkOpenNow, isMmkItem, MMK_CLOSED_MESSAGE, MMK_OPENS_AT_LABEL } from '../lib/mmkHours';
 import { useChatsOpen, isChatsOpenNow, isChatsItem, CHATS_OPENS_AT_LABEL } from '../lib/chatsHours';
@@ -186,6 +188,10 @@ const WHATS_ON_YOUR_MIND = [
     image: '/classic_mojito.webp'
   }
 ];
+
+// Lowest dish price of each new shop, read from its menu so the banner never goes stale.
+const minPrice = (menu: { items: { price: number }[] }[]) => Math.min(...menu.flatMap((c) => c.items.map((i) => i.price)));
+const NEW_SHOP_MIN = { moidin: minPrice(MOIDIN_VADAPAV_MENU), alameen: minPrice(ALAMEEN_VEG_CAFE_MENU) };
 
 export default function LandingPage() {
   useSEO(
@@ -986,6 +992,66 @@ export default function LandingPage() {
               </motion.div>
             );
             })}
+          </div>
+        </section>
+
+        {/* 2a. NEW SHOPS BANNER: Moidin Vadapav and Alameen Veg Cafe. Same card
+            family as the MM Clean strip below it, but with a photo for each shop. */}
+        <section>
+          <div className="relative overflow-hidden rounded-3xl border border-orange-100 bg-gradient-to-br from-amber-50 via-orange-50 to-emerald-50 p-3.5 shadow-xs">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="text-[9px] font-black uppercase tracking-wider text-white bg-gradient-to-r from-orange-500 to-rose-500 px-2 py-0.5 rounded-full">
+                New in Yellapur
+              </span>
+              <h2 className="text-gray-900 font-black text-base tracking-tight">Two new shops on Minto</h2>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {[
+                {
+                  to: '/hotel-moidin-vadapav',
+                  name: 'Moidin Vadapav',
+                  line: 'Hot bajjis, vadas & samosa',
+                  from: NEW_SHOP_MIN.moidin,
+                  note: 'Min 2 of each',
+                  image: '/menu/moidin/goli-bajji.jpg',
+                  ring: 'border-orange-200',
+                  chip: 'bg-orange-500',
+                },
+                {
+                  to: '/hotel-alameen-veg-cafe',
+                  name: 'Alameen Veg Cafe',
+                  line: 'Burgers, sandwiches & ice creams',
+                  from: NEW_SHOP_MIN.alameen,
+                  note: 'Pure veg',
+                  image: '/menu/vegcafe/gadbad-ice-cream.jpg',
+                  ring: 'border-emerald-200',
+                  chip: 'bg-emerald-600',
+                },
+              ].map((shop) => (
+                <button
+                  key={shop.to}
+                  onClick={() => navigate(shop.to)}
+                  className={`group text-left bg-white rounded-2xl border ${shop.ring} overflow-hidden shadow-xs active:scale-[0.98] transition-transform cursor-pointer`}
+                >
+                  <div className="relative h-28 overflow-hidden bg-gray-100">
+                    <img src={shop.image} alt={shop.name} loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                    <span className={`absolute left-2 top-2 text-[9px] font-black uppercase tracking-wider text-white px-2 py-0.5 rounded-full ${shop.chip}`}>
+                      {shop.note}
+                    </span>
+                  </div>
+                  <div className="p-2.5">
+                    <h3 className="text-gray-900 font-black text-sm leading-tight">{shop.name}</h3>
+                    <p className="text-[11px] text-gray-500 font-medium leading-snug mt-0.5">{shop.line}</p>
+                    <div className="flex items-center justify-between mt-2">
+                      <span className="text-xs font-black text-gray-900">From ₹{shop.from}</span>
+                      <span className="text-[11px] font-black text-rose-600 inline-flex items-center gap-0.5">
+                        View menu <ChevronRight className="w-3.5 h-3.5" />
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
           </div>
         </section>
 
