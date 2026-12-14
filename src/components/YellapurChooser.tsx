@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronRight, ShieldCheck, Clock } from 'lucide-react';
+import { ChevronRight, Lock } from 'lucide-react';
 import { useLocationStore } from '../store/locationStore';
 import { isInYellapur } from '../lib/yellapur';
 
@@ -13,6 +13,9 @@ const CHOSEN_KEY = 'mintoo_yellapur_choice';
  * instead of sending people to a page that does not exist.
  */
 const TAXI_URL: string = (import.meta.env.VITE_TAXI_URL as string | undefined)?.trim() || '';
+
+/** Locked for now: Taxi shows COMING SOON and opens nothing, even if VITE_TAXI_URL is set. Set to false to launch. */
+const TAXI_LOCKED = true;
 
 function alreadyChosen(): boolean {
   try {
@@ -42,7 +45,7 @@ export default function YellapurChooser() {
   };
 
   const chooseTaxi = () => {
-    if (!TAXI_URL) {
+    if (TAXI_LOCKED || !TAXI_URL) {
       setSoon(true);
       return;
     }
@@ -77,36 +80,34 @@ export default function YellapurChooser() {
 
           <button
             onClick={chooseTaxi}
-            className="group text-left rounded-3xl overflow-hidden bg-white border border-amber-200 shadow-sm hover:shadow-xl active:scale-[0.98] transition-all cursor-pointer"
+            aria-disabled={TAXI_LOCKED}
+            className="group text-left rounded-3xl overflow-hidden bg-white border border-gray-200 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
           >
             <div className="relative h-32 md:h-52 bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 overflow-hidden flex items-center justify-center">
-              <div className="text-center">
-                <div className="text-5xl md:text-7xl leading-none group-hover:scale-110 transition-transform duration-300">🚕</div>
+              <div className="text-center opacity-50 grayscale">
+                <div className="text-5xl md:text-7xl leading-none">🚕</div>
                 <div className="mt-2 inline-block bg-amber-400 text-gray-900 text-[11px] md:text-sm font-black tracking-wider rounded-md px-2 py-0.5">YLP TAXI</div>
               </div>
-              <span className="absolute top-2.5 right-2.5 text-[10px] font-black uppercase tracking-wider bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full">New</span>
+              <div className="absolute inset-0 flex items-center justify-center">
+                <span className="w-11 h-11 md:w-14 md:h-14 rounded-full bg-white/95 grid place-items-center shadow-lg">
+                  <Lock className="w-5 h-5 md:w-7 md:h-7 text-gray-900" aria-hidden />
+                </span>
+              </div>
+              <span className="absolute top-2.5 right-2.5 text-[10px] font-black uppercase tracking-wider bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full">Coming soon</span>
             </div>
             <div className="p-3 md:p-5 flex items-center gap-2">
               <div className="flex-1 min-w-0">
                 <h2 className="text-base md:text-xl font-black text-gray-900">Taxi</h2>
-                <p className="text-[11px] md:text-sm text-gray-500 leading-snug">Book a ride in Yellapur</p>
-                <div className="hidden md:flex flex-wrap gap-1.5 mt-2">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-amber-50 text-amber-800 rounded-full px-2 py-0.5">
-                    <Clock className="w-3 h-3" /> Live driver tracking
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-emerald-50 text-emerald-800 rounded-full px-2 py-0.5">
-                    <ShieldCheck className="w-3 h-3" /> OTP-safe pickup
-                  </span>
-                </div>
+                <p className="text-[11px] md:text-sm text-gray-500 leading-snug">Rides in Yellapur, coming soon</p>
               </div>
-              <ChevronRight className="w-5 h-5 md:w-6 md:h-6 text-amber-600 shrink-0" />
+              <Lock className="w-4 h-4 md:w-5 md:h-5 text-gray-400 shrink-0" aria-hidden />
             </div>
           </button>
         </div>
 
         {soon && (
           <p className="mt-4 text-center text-sm font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3" role="status">
-            YLP TAXI is opening soon. Please order food for now.
+            YLP TAXI is coming soon. Please order food for now.
           </p>
         )}
       </div>
