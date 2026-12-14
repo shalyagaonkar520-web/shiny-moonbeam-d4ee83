@@ -9,7 +9,7 @@ export default function BottomNav() {
 
   const isActive = (path: string) => location.pathname === path;
 
-  // The men's wear admin page is a work screen, not a shopping one.
+  // Admin and ID Partner screens are work screens, not shopping ones.
   if (location.pathname.startsWith('/admin/') || location.pathname.startsWith('/partner')) return null;
 
   return (

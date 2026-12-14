@@ -135,7 +135,7 @@ export default function ProfilePage() {
             onClick={() => navigate('/admin/home')}
             className="w-full py-3 rounded-2xl bg-gray-900 text-white font-black text-sm active:scale-[0.99] transition-transform"
           >
-            Open Admin home (rider delivery, men's wear, dashboard)
+            Open Admin home (rider delivery, dashboard)
           </button>
         )}
 

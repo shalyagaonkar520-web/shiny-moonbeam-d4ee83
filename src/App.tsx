@@ -6,7 +6,6 @@ import { useEffect, useCallback, Suspense, lazy } from 'react';
 import { requestForToken, onMessageListener } from './firebase';
 import { flushTelegramOutbox } from './lib/notifyTelegram';
 import { useAuthStore } from './store/authStore';
-import { MENSWEAR_SHOP_ID } from './data/mensWear';
 import { useZoneStore } from './lib/zones';
 
 // Components
@@ -38,7 +37,6 @@ import FoodBotLauncher from './components/FoodBotLauncher';
 const LocationPicker = lazy(() => import('./components/LocationPicker'));
 const InstallAppModal = lazy(() => import('./components/InstallAppModal'));
 import FoodLoader from './components/FoodLoader';
-import ShirtLoader from './components/ShirtLoader';
 import OperatingHoursGate from './components/OperatingHoursGate';
 import { useInstallModalStore } from './store/installModalStore';
 const FeedbackPage = lazy(() => import('./components/FeedbackPage'));
@@ -58,9 +56,6 @@ const TrackRoute = lazy(() => import('./components/LiveTrackPage'));
 const PartnerApp = lazy(() => import('./components/PartnerApp'));
 const RiderDeliveryAdmin = lazy(() => import('./components/RiderDeliveryAdmin'));
 const StaffHome = lazy(() => import('./components/StaffHome'));
-const MenswearPage = lazy(() => import('./components/MenswearPage'));
-const MenswearProductPage = lazy(() => import('./components/MenswearProductPage'));
-const MenswearAdminPage = lazy(() => import('./components/MenswearAdminPage'));
 const PrivacyPage = lazy(() => import('./components/PrivacyPage'));
 const DeleteAccountPage = lazy(() => import('./components/DeleteAccountPage'));
 const AddressesPage = lazy(() => import('./components/AddressesPage'));
@@ -75,16 +70,14 @@ function GoldenParticles() {
 }
 
 /**
- * The men's wear shop's admin account goes straight to its own page after
- * signing in anywhere in the app: it has nothing to order, only stock to run.
+ * Role-based landing after signing in anywhere in the app (delivery partners
+ * land in ID Partner, the super admin on Admin home).
  */
-function MenswearAdminRedirect() {
+function StaffRedirect() {
   const profile: any = useAuthStore((s) => s.profile);
   const uid = useAuthStore((s) => s.user?.uid) || '';
   const { pathname } = useLocation();
   const role = String(profile?.role || '').toUpperCase();
-  const isShopAdmin = role === 'HOTEL_ADMIN' && profile?.hotelId === MENSWEAR_SHOP_ID;
-  if (isShopAdmin && pathname !== '/admin/menswear') return <Navigate to="/admin/menswear" replace />;
   // A delivery partner signing in on the normal login lands in ID Partner.
   if (role === 'RIDER' && !pathname.startsWith('/partner')) return <Navigate to="/partner" replace />;
   // The super admin lands on Admin home once per visit after signing in.
@@ -260,7 +253,7 @@ export default function App() {
         <div className="min-h-screen bg-gradient-to-b from-[#fff5f7] via-[#fff9fb] to-[#ffffff] text-gray-900 font-sans relative flex flex-col selection:bg-rose-500/20">
 
           <main className="flex-1 relative z-10">
-            <MenswearAdminRedirect />
+            <StaffRedirect />
             <PageTransition>
               <Suspense fallback={<FoodLoader />}>
                 <Routes>
@@ -272,8 +265,6 @@ export default function App() {
                   <Route path="/profile" element={<ProfilePage />} />
                   {/* Tracking is locked for now: both routes show "coming soon".
                       Put back <TrackOrderPage /> and <TrackingPage /> to reopen it. */}
-                  <Route path="/menswear" element={<Suspense fallback={<ShirtLoader />}><MenswearPage /></Suspense>} />
-                  <Route path="/menswear/:slug" element={<Suspense fallback={<ShirtLoader />}><MenswearProductPage /></Suspense>} />
                   <Route path="/track" element={<TrackComingSoon />} />
                   <Route path="/track/:orderId" element={<TrackRoute />} />
                   <Route path="/partner" element={<PartnerApp />} />
@@ -301,7 +292,6 @@ export default function App() {
                   <Route path="/feedback" element={<FeedbackPage />} />
                   <Route path="/about" element={<AboutFounder />} />
                   <Route path="/admin" element={<AdminPage />} />
-                  <Route path="/admin/menswear" element={<MenswearAdminPage />} />
                   <Route path="/admin/rider-delivery" element={<RiderDeliveryAdmin />} />
                   <Route path="/admin/home" element={<StaffHome />} />
                   {/* The old dark /orders list read stale localStorage; /track is the live list. */}

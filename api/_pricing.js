@@ -26,7 +26,6 @@ const HOTELS = [
   { id: 'chetana-masalapuri-center', name: 'Chetana Masalapuri Center', prefix: 'chetana-', match: ['Chetana Masalapuri Center'] },
   { id: 'alameen_veg_cafe', name: 'Alameen Veg Cafe', prefix: 'alameen-', match: ['Alameen Veg Cafe'] },
   { id: 'moidin_vadapav', name: 'Moidin Vadapav', prefix: 'moidin-', match: ['Moidin Vadapav'] },
-  { id: 'mintoo-men-s-wear', name: "Mintoo Men's Wear", prefix: 'mw-', match: ["Mintoo Men's Wear"] },
 ];
 // `id` is deliberately not renamed with the rest of the rebrand: it is written
 // onto every order line as `hotelId` and read by the super admin panel, and
@@ -124,6 +123,10 @@ export async function priceOrder({ items, couponCode, location, origin = KITCHEN
     let price;
     if (override && typeof override.price === 'number') price = override.price;
     else if (known) price = known.price;
+    else if (String(raw.id || '').startsWith('mw-')) {
+      // The men's wear shop was removed: a stale cart must not order its items.
+      throw Object.assign(new Error('invalid item'), { code: 'INVALID_ITEM' });
+    }
     else {
       // Not on any menu: accept the app's price only if it is a sane positive
       // number, and flag it. A zero, negative or infinite price is refused.

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
-import { Bike, ChevronRight, LayoutDashboard, LogOut, Shirt, Store } from 'lucide-react';
+import { Bike, ChevronRight, LayoutDashboard, LogOut, Store } from 'lucide-react';
 import { auth, db } from '../firebase';
 import { useAuthStore } from '../store/authStore';
 import { useSEO } from '../utils/seo';
@@ -78,7 +78,6 @@ export default function StaffHome() {
           sub={riderOn === null ? 'Switch on or off' : riderOn ? 'ON · new orders ring on ID Partner' : 'OFF · orders go to the panel as usual'}
           to="/admin/rider-delivery"
         />
-        <Tile icon={<Shirt className="w-6 h-6" />} title="Men's wear shop" sub="Stock, sizes, prices, open or close" to="/admin/menswear" />
         <Tile icon={<Store className="w-6 h-6" />} title="Owner dashboard" sub="Shop timings, settings, orders" to="/admin" />
         <button onClick={() => navigate('/')} className="w-full text-center text-sm font-bold text-gray-500 py-3">Go to the shop</button>
       </main>
