@@ -68,7 +68,7 @@ export default function Checkout() {
   useSEO('Cart & Checkout', 'Review your cart with zero hidden fees and finalize delivery at Mom\'s Magic.');
   const navigate = useNavigate();
 
-  const { items: cartItems, total: cartTotal, clearCart, updateQuantity } = useCartStore();
+  const { items: cartItems, total: cartTotal, clearCart, updateQuantity, removeItem } = useCartStore();
   const bulkStore = useBulkOrderStore();
   const { bulkItems, getGrandTotal: getBulkTotal, cake, decoration, additionalServices, resetBulkOrder } = bulkStore;
   // Party mode comes from what is actually in the party list. It used to be a
@@ -651,6 +651,18 @@ export default function Checkout() {
     });
 
     if (outcome.kind === 'rejected') {
+      // A kitchen that has stopped taking orders: take its dishes out of the cart
+      // so the customer can simply press Place order again for the rest.
+      if (outcome.error === 'hotel_closed' && outcome.hotelIds?.length) {
+        const gone = new Set(outcome.hotelIds);
+        const removed = activeItems.filter((i: any) => gone.has(getItemHotel(i)?.id || ''));
+        removed.forEach((i: any) => removeItem(i.id));
+        if (removed.length) {
+          toast.error(`${(outcome.hotels || []).join(' and ')} stopped taking orders, so its dishes were removed from your cart. Check your cart and order again.`, { duration: 7000 });
+          setIsSubmitting(false);
+          return;
+        }
+      }
       toast.error(orderErrorMessage(outcome.error, outcome.hotels));
       setIsSubmitting(false);
       return;

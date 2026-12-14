@@ -8,7 +8,7 @@ export type PlaceOrderOutcome =
   /** Server not configured or unreachable: Checkout falls back to writing the order itself. */
   | { kind: 'unavailable' }
   /** Server refused the order (bad phone, outside the area...): tell the customer. */
-  | { kind: 'rejected'; error: string; hotels?: string[] };
+  | { kind: 'rejected'; error: string; hotels?: string[]; hotelIds?: string[] };
 
 export interface PlaceOrderResponse {
   orderId: string;
@@ -62,6 +62,9 @@ async function placeOnce(payload: Record<string, unknown>): Promise<PlaceOrderOu
     kind: 'rejected',
     error: body?.error || 'order_failed',
     // Names of the kitchens that refused, when the refusal is about them.
+    hotelIds: Array.isArray(body?.hotels)
+      ? body.hotels.map((h: any) => String(h?.id || '')).filter(Boolean)
+      : undefined,
     hotels: Array.isArray(body?.hotels)
       ? body.hotels.map((h: any) => String(h?.name || h?.id || '')).filter(Boolean)
       : undefined,
