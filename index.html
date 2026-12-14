@@ -221,10 +221,46 @@
           reloaded = true;
           location.reload();
         }
+        // A small "new version" bar for the page that is on screen when the
+        // update lands (it otherwise only reloads once hidden / on navigation).
+        function paymentPending() {
+          try { return !!localStorage.getItem('mintoo_pending_payment'); } catch (e) { return false; }
+        }
+        function showUpdateBar() {
+          if (reloaded || document.getElementById('mm-update-bar')) return;
+          if (document.visibilityState !== 'visible' || paymentPending()) return;
+          var bar = document.createElement('div');
+          bar.id = 'mm-update-bar';
+          bar.setAttribute('role', 'status');
+          bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:max(10px,env(safe-area-inset-top));' +
+            'z-index:2147483000;display:flex;align-items:center;gap:10px;max-width:92vw;padding:8px 8px 8px 14px;' +
+            'background:#1f2937;color:#fff;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.28);' +
+            'white-space:nowrap;font:600 13px/1.2 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;';
+          var msg = document.createElement('span');
+          msg.textContent = 'New version available';
+          var go = document.createElement('button');
+          go.type = 'button';
+          go.textContent = 'Refresh';
+          go.style.cssText = 'border:0;border-radius:999px;padding:7px 14px;background:#f97316;color:#fff;font:700 13px system-ui,sans-serif;cursor:pointer;';
+          go.onclick = function () {
+            if (paymentPending()) return;
+            reloaded = true;
+            location.reload();
+          };
+          var x = document.createElement('button');
+          x.type = 'button';
+          x.setAttribute('aria-label', 'Dismiss');
+          x.textContent = '\u00d7';
+          x.style.cssText = 'border:0;background:transparent;color:#cbd5e1;font:400 20px/1 system-ui,sans-serif;padding:0 6px;cursor:pointer;';
+          x.onclick = function () { if (bar.parentNode) bar.parentNode.removeChild(bar); };
+          bar.appendChild(msg); bar.appendChild(go); bar.appendChild(x);
+          (document.body || document.documentElement).appendChild(bar);
+        }
         navigator.serviceWorker.addEventListener('controllerchange', function () {
           if (!hadController) return;
           updateReady = true;
           reloadIfHidden();
+          showUpdateBar();
         });
         document.addEventListener('visibilitychange', reloadIfHidden);
         // A page that never goes out of sight (a desktop tab) takes the update
@@ -249,6 +285,21 @@
                 // A worker from an older build may already be installed and
                 // waiting (older builds never activated themselves); start it.
                 if (reg && reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                // Ask the server for a newer worker every 30 minutes and
+                // whenever the customer comes back to the app, instead of only
+                // when it is opened. Throttled so it is never a burst of requests.
+                var lastCheck = Date.now();
+                function checkForUpdate() {
+                  if (!reg || !navigator.onLine) return;
+                  lastCheck = Date.now();
+                  try { reg.update().catch(function () {}); } catch (e) {}
+                }
+                setInterval(function () {
+                  if (document.visibilityState === 'visible') checkForUpdate();
+                }, 30 * 60 * 1000);
+                document.addEventListener('visibilitychange', function () {
+                  if (document.visibilityState === 'visible' && Date.now() - lastCheck > 5 * 60 * 1000) checkForUpdate();
+                });
               })
               .catch(function (e) { console.warn('Service worker registration failed:', e); });
           } catch (e) {
