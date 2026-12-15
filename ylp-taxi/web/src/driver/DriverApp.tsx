@@ -184,7 +184,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
               <div className="ylp-flash rounded-3xl p-1" role="alert" aria-live="assertive">
                 <div className="bg-white rounded-[1.3rem] p-4 space-y-3">
                   <div className="flex items-center justify-between">
-                    <p className="font-black text-lg">🚕 NEW RIDE REQUEST</p>
+                    <p className="font-black text-lg">🛵 NEW RIDE REQUEST</p>
                     <Countdown until={top.expires_at} />
                   </div>
                   <div className="space-y-2 text-sm">

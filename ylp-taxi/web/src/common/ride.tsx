@@ -10,8 +10,8 @@ export const meterFare = (f: Partial<Record<string, unknown>> | undefined, km: n
 export function Meter({ km, breakdown }: { km: number; breakdown: Record<string, number | boolean | string> }) {
   return (
     <div className="rounded-2xl bg-ink text-white p-3 grid grid-cols-2 gap-2 text-center" aria-live="polite">
-      <div><p className="text-[11px] font-bold text-white/60">TRAVELLED · ಕ್ರಮಿಸಿದ ದೂರ</p><p className="text-2xl font-black tabular-nums">{km.toFixed(2)} km</p></div>
-      <div><p className="text-[11px] font-bold text-ylp/80">FARE SO FAR · ಈಗಿನ ದರ</p><p className="text-2xl font-black tabular-nums text-ylp">{rupees(meterFare(breakdown, km))}</p></div>
+      <div><p className="text-[11px] font-bold text-white/60">TRAVELLED</p><p className="text-2xl font-black tabular-nums">{km.toFixed(2)} km</p></div>
+      <div><p className="text-[11px] font-bold text-ylp/80">FARE SO FAR</p><p className="text-2xl font-black tabular-nums text-ylp">{rupees(meterFare(breakdown, km))}</p></div>
       <p className="col-span-2 text-[11px] text-white/60">₹{Number(breakdown.per_km)} per km · goes up as you travel</p>
     </div>
   );

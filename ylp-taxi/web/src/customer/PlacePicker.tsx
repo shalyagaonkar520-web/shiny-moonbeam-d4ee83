@@ -86,7 +86,7 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
     return () => clearTimeout(t);
   }, [onMap, mapPoint]);
 
-  const title = mode === 'drop' ? 'Where do you want to go? · ಎಲ್ಲಿಗೆ ಹೋಗಬೇಕು?' : 'Pickup location · ಪಿಕಪ್ ಸ್ಥಳ';
+  const title = mode === 'drop' ? 'Where do you want to go?' : 'Pickup location';
   // Enter: take the best match; if nothing matches, put the typed name on the map to confirm the spot.
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,7 +105,7 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
           <p className="text-xs font-bold text-gray-500">{title}</p>
           {!onMap && (
             <form onSubmit={submit}>
-              <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="go" placeholder="Type a place · ಸ್ಥಳದ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ"
+              <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="go" placeholder="Type a place name"
                 className="w-full text-lg font-semibold outline-none py-1" aria-label="Search places" />
             </form>
           )}
@@ -120,12 +120,12 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
               <span className="w-10 h-10 rounded-full bg-blue-600 text-white grid place-items-center" aria-hidden>
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.2" fill="currentColor" /><path d="M12 1.5v3.2M12 19.3v3.2M1.5 12h3.2M19.3 12h3.2" /></svg>
               </span>
-              <span><span className="block font-bold text-blue-700">Detect my current location</span><span className="text-sm text-gray-500">ನನ್ನ ಈಗಿನ ಸ್ಥಳ ಬಳಸಿ</span></span>
+              <span><span className="block font-bold text-blue-700">Detect my current location</span><span className="text-sm text-gray-500">Use your phone&apos;s GPS</span></span>
             </button>
           )}
           <button onClick={() => setOnMap(true)} className="w-full flex items-center gap-3 px-4 py-4 border-b border-gray-100 hover:bg-gray-50 text-left cursor-pointer">
             <span className="w-10 h-10 rounded-full bg-ylp grid place-items-center text-lg">🗺️</span>
-            <span><span className="block font-bold">Choose on map · ನಕ್ಷೆಯಲ್ಲಿ ಆರಿಸಿ</span><span className="text-sm text-gray-500">Pick any point, even if it has no name</span></span>
+            <span><span className="block font-bold">Choose on map</span><span className="text-sm text-gray-500">Pick any point, even if it has no name</span></span>
           </button>
           {q.trim().length >= 2 && (
             <button onClick={() => { setCustomName(q.trim()); setOnMap(true); }} className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 hover:bg-gray-50 text-left cursor-pointer">

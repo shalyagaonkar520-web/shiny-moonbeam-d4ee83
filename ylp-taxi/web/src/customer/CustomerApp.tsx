@@ -230,11 +230,10 @@ export default function CustomerApp() {
                   <span className="w-4 h-4 rounded-full bg-green-600 shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1">
                     {pickup ? (<>
-                      <span className="block text-xs font-extrabold tracking-wider text-gray-500">PICKUP · ಪಿಕಪ್</span>
+                      <span className="block text-xs font-extrabold tracking-wider text-gray-500">PICKUP</span>
                       <span className="block truncate text-lg font-semibold text-ink">{locating ? 'Finding your location…' : pickup.address}</span>
                     </>) : (<>
                       <span className="block text-lg font-bold text-ink">Add your pickup location</span>
-                      <span className="block text-sm font-semibold text-gray-500">ನಿಮ್ಮ ಪಿಕಪ್ ಸ್ಥಳ ಸೇರಿಸಿ</span>
                     </>)}
                   </span>
                   <span className="text-gray-400 text-xl" aria-hidden>›</span>
@@ -243,11 +242,10 @@ export default function CustomerApp() {
                   <span className="w-4 h-4 rounded-sm bg-red-600 shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1">
                     {drop ? (<>
-                      <span className="block text-xs font-extrabold tracking-wider text-gray-500">DESTINATION · ಗಮ್ಯಸ್ಥಾನ</span>
+                      <span className="block text-xs font-extrabold tracking-wider text-gray-500">DESTINATION</span>
                       <span className="block truncate text-lg font-semibold text-ink">{drop.address}</span>
                     </>) : (<>
                       <span className="block text-lg font-bold text-ink">Add your destination</span>
-                      <span className="block text-sm font-semibold text-gray-500">ನೀವು ಹೋಗಬೇಕಾದ ಸ್ಥಳ ಸೇರಿಸಿ</span>
                     </>)}
                   </span>
                   <span className="text-gray-400 text-xl" aria-hidden>›</span>
@@ -257,8 +255,8 @@ export default function CustomerApp() {
               <div className={`flex items-center gap-3 rounded-[22px] border-2 px-4 py-3 ${quote ? 'border-ink bg-ylp/15' : 'border-gray-200'}`}>
                 <span className="text-4xl leading-none" aria-hidden>🛵</span>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-lg font-black leading-tight">Scooter <span className="text-gray-500 font-bold text-base">· ಸ್ಕೂಟರ್</span></span>
-                  <span className="block text-sm font-semibold text-gray-600">₹{perKm} / km · ಕಿ.ಮೀ.ಗೆ ₹{perKm}</span>
+                  <span className="block text-lg font-black leading-tight">Scooter</span>
+                  <span className="block text-sm font-semibold text-gray-600">₹{perKm} per km</span>
                   {quote && <span className="block text-sm text-gray-600">≈ {quote.distance_km} km · ≈ {Math.max(1, Math.round(quote.duration_min))} min</span>}
                 </span>
                 <span className="text-right shrink-0">
@@ -271,7 +269,7 @@ export default function CustomerApp() {
               <ErrorText msg={err} />
               <button onClick={() => book()} disabled={!quote || busy || quoting}
                 className="w-full flex items-center justify-center gap-3 rounded-[22px] bg-ylp hover:bg-ylp-dark py-4 text-xl font-black tracking-wide text-ink shadow-md cursor-pointer active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed">
-                <span aria-hidden className="text-2xl">🛵</span> <span className="leading-tight">{busy ? 'BOOKING…' : <>BOOK SCOOTER<span className="block text-sm font-bold">ಸ್ಕೂಟರ್ ಬುಕ್ ಮಾಡಿ</span></>}</span>
+                <span aria-hidden className="text-2xl">🛵</span> <span className="leading-tight">{busy ? 'BOOKING…' : 'BOOK SCOOTER'}</span>
               </button>
               <p className="text-sm text-gray-600 text-center">Pay the rider directly in cash or UPI.</p>
             </Card>
