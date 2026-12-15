@@ -47,7 +47,7 @@ export async function loadBookingByCode(code) {
 
 // ---- what each audience may see -------------------------------------------------
 const common = (b) => ({
-  id: b.id, code: b.code, status: b.status,
+  id: b.id, code: b.code, status: b.status, quick: !!b.quick,
   pickup: { lat: b.pickup_lat, lng: b.pickup_lng, address: b.pickup_address },
   drop: { lat: b.drop_lat, lng: b.drop_lng, address: b.drop_address },
   distance_km: b.distance_km, duration_min: b.duration_min, route_source: b.route_source,
@@ -90,7 +90,7 @@ export function driverView(b) {
 
 // A request seen before anyone has accepted it: no customer identity.
 export const offerView = (b) => ({
-  id: b.id, code: b.code, status: b.status,
+  id: b.id, code: b.code, status: b.status, quick: !!b.quick,
   pickup: { lat: b.pickup_lat, lng: b.pickup_lng, address: b.pickup_address },
   drop: { lat: b.drop_lat, lng: b.drop_lng, address: b.drop_address },
   distance_km: b.distance_km, duration_min: b.duration_min, fare: b.fare, expires_at: b.expires_at,
@@ -148,8 +148,17 @@ export async function quote(pickup, drop) {
   return { route: r, settings, fare };
 }
 
-export async function createBooking(customer, { pickup, drop, expected_fare }) {
-  const q = await quote(pickup, drop);
+export const QUICK_DROP = 'Quick ride: customer tells the rider where to go';
+/** Quick ride: pickup only. The fare is the meter (₹/km travelled); the shown price is the minimum. */
+async function quickQuote(pickup) {
+  assertInArea(pickup, 'Pickup');
+  const settings = await currentFareSettings();
+  return { route: { distanceKm: 0, durationMin: 0, source: 'quick' }, settings, fare: calcFare(settings, 0) };
+}
+
+export async function createBooking(customer, { pickup, drop, expected_fare, quick = false }) {
+  if (quick) drop = { lat: pickup.lat, lng: pickup.lng, address: QUICK_DROP };
+  const q = quick ? await quickQuote(pickup) : await quote(pickup, drop);
   // Never book at a price the customer did not see.
   if (expected_fare != null && Math.round(expected_fare) !== q.fare.total) {
     throw new HttpError(409, `The fare is now ₹${q.fare.total}. Please check and book again.`, 'fare_changed');
@@ -161,10 +170,10 @@ export async function createBooking(customer, { pickup, drop, expected_fare }) {
       const code = 'YLP' + (await db.query("SELECT nextval('booking_code_seq') AS n")).rows[0].n;
       const { rows } = await db.query(
         `INSERT INTO bookings (code, customer_id, status, pickup_lat, pickup_lng, pickup_address, drop_lat, drop_lng, drop_address,
-                               distance_km, duration_min, route_source, fare, fare_breakdown, fare_settings_id)
-         VALUES ($1,$2,'BOOKING_CREATED',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+                               distance_km, duration_min, route_source, fare, fare_breakdown, fare_settings_id, quick)
+         VALUES ($1,$2,'BOOKING_CREATED',$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
         [code, customer.id, pickup.lat, pickup.lng, pickup.address, drop.lat, drop.lng, drop.address,
-         q.route.distanceKm, q.route.durationMin, q.route.source, q.fare.total, q.fare.breakdown, q.settings.id]
+         q.route.distanceKm, q.route.durationMin, q.route.source, q.fare.total, q.fare.breakdown, q.settings.id, !!quick]
       );
       const bid = rows[0].id;
       await history(db, bid, null, 'BOOKING_CREATED', 'customer', customer.id, null);
@@ -182,7 +191,7 @@ export async function createBooking(customer, { pickup, drop, expected_fare }) {
   }
   const b = await publish(id, { fresh: true });
   notifyBoth(
-    `🛵 NEW YLP TAXI BOOKING\n\nBooking ID: #${b.code}\n\nCustomer: ${b.customer_name || '-'}\nPhone: ${b.customer_phone || '-'}\n\nPickup: ${b.pickup_address}\n\nDestination: ${b.drop_address}\n\nDistance: ${b.distance_km} KM\n\nFare: about ${money(b.fare)} (₹${Number(b.fare_breakdown?.per_km ?? 0)}/km, final fare by the meter)\n\nStatus: Waiting for driver acceptance.`,
+    `🛵 NEW YLP TAXI BOOKING\n\nBooking ID: #${b.code}\n\nCustomer: ${b.customer_name || '-'}\nPhone: ${b.customer_phone || '-'}\n\nPickup: ${b.pickup_address}${b.quick ? `\n\n⚡ QUICK RIDE: no destination set, customer tells the rider.\n\nFare: ₹${Number(b.fare_breakdown?.per_km ?? 0)}/km by the meter (minimum ${money(b.fare)})` : `\n\nDestination: ${b.drop_address}\n\nDistance: ${b.distance_km} KM\n\nFare: about ${money(b.fare)} (₹${Number(b.fare_breakdown?.per_km ?? 0)}/km, final fare by the meter)`}\n\nStatus: Waiting for driver acceptance.`,
     b.id
   );
   return b;
@@ -282,7 +291,7 @@ export async function completeRide(driver, bookingId) {
   const outcome = await tx(async (db) => {
     const b = await ownRide(db, driver, bookingId, 'RIDE_IN_PROGRESS');
     const rules = rideRules();
-    if (rules.complete_near_required) {
+    if (rules.complete_near_required && !b.quick) { // a quick ride has no set destination
       const err = await farFrom(db, driver, { lat: b.drop_lat, lng: b.drop_lng }, rules.complete_near_m, 'destination', 'Reach the destination first.');
       if (err) return { error: err };
     }

@@ -8,7 +8,7 @@ import { Button, Card, ErrorText, Field, Logo, StatusBadge } from '../common/ui'
 type Stats = { total_bookings: number; active_rides: number; completed_rides: number; cancelled_rides: number; unanswered: number; total_fare_recorded: number; drivers: number; online_drivers: number; available_drivers: number };
 type Driver = { id: number; email: string; name: string; phone: string; active: boolean; must_change_password: boolean; is_online: boolean; on_ride: boolean; location: (LatLng & { at: string }) | null; vehicle: { type: string; make_model: string; plate: string; color: string } | null };
 type Fare = { base_fare: number; min_fare: number; per_km: number; waiting_per_min: number; free_wait_minutes: number; additional_charge: number; additional_label: string; created_at?: string };
-type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'rules' | 'audit';
+type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'rules' | 'audit' | 'lock';
 type Rules = { otp_near_required: boolean; otp_near_m: number; complete_near_required: boolean; complete_near_m: number };
 type Area = { mode: 'india' | 'radius'; radius_km: number; max_trip_km: number; search_radius_km: number };
 
@@ -57,9 +57,9 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         <p className="text-[11px] text-gray-500 -mt-2">*Sum of final fares drivers recorded on completed rides. Collected in cash/UPI by drivers, not verified revenue.</p>
 
         <nav className="flex gap-2 overflow-x-auto pb-1">
-          {(['bookings', 'live', 'drivers', 'fares', 'area', 'rules', 'audit'] as Tab[]).map((t) => (
+          {(['bookings', 'live', 'drivers', 'fares', 'area', 'rules', 'lock', 'audit'] as Tab[]).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm font-bold capitalize whitespace-nowrap cursor-pointer ${tab === t ? 'bg-ink text-white' : 'bg-white border border-gray-200'}`}>
-              {t === 'live' ? 'Live map' : t === 'fares' ? 'Fare settings' : t === 'area' ? 'Service area' : t === 'rules' ? 'Ride rules' : t === 'audit' ? 'Audit log' : t}
+              {t === 'live' ? 'Live map' : t === 'fares' ? 'Fare settings' : t === 'area' ? 'Service area' : t === 'rules' ? 'Ride rules' : t === 'lock' ? 'App lock' : t === 'audit' ? 'Audit log' : t}
             </button>
           ))}
         </nav>
@@ -70,6 +70,7 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         {tab === 'fares' && <Fares />}
         {tab === 'area' && <div className="space-y-4"><MapPlaces /><MyPlaces /><ServiceArea /></div>}
         {tab === 'rules' && <RideRules />}
+        {tab === 'lock' && <AppLock />}
         {tab === 'audit' && <Audit />}
       </main>
     </div>
@@ -502,6 +503,65 @@ function MapPlaces() {
       )}
       <ErrorText msg={err} />
     </Card>
+  );
+}
+
+type AccessUser = { id: number; username: string; label: string; active: boolean; created_at: string; last_login_at: string | null };
+function AppLock() {
+  const [locked, setLocked] = useState<boolean | null>(null);
+  const [users, setUsers] = useState<AccessUser[]>([]);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [label, setLabel] = useState('');
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api<{ locked: boolean; users: AccessUser[] }>('/admin/app-lock').then((r) => { setLocked(r.locked); setUsers(r.users); }).catch(() => setErr('Could not load.')); }, []);
+  const run = async (fn: () => Promise<void>, ok: string) => { setMsg(null); setErr(null); try { await fn(); setMsg(ok); } catch (x) { setErr(x instanceof ApiError ? x.message : 'Something went wrong.'); } };
+  const toggle = (v: boolean) => run(async () => { setLocked((await api<{ locked: boolean }>('/admin/app-lock', { method: 'PUT', body: { locked: v } })).locked); }, v ? 'Locked. Customers now see "Coming soon".' : 'Unlocked. Everyone can book again.');
+  const add = (e: React.FormEvent) => { e.preventDefault(); run(async () => { setUsers((await api<{ users: AccessUser[] }>('/admin/access-users', { body: { username, password, label } })).users); setUsername(''); setPassword(''); setLabel(''); }, `ID "${username.toLowerCase()}" can now open YLP TAXI.`); };
+  const setActive = (u: AccessUser) => run(async () => { setUsers((await api<{ users: AccessUser[] }>(`/admin/access-users/${u.id}`, { method: 'PUT', body: { active: !u.active } })).users); }, u.active ? `"${u.username}" is switched off.` : `"${u.username}" is switched on.`);
+  const remove = (u: AccessUser) => run(async () => { setUsers((await api<{ users: AccessUser[] }>(`/admin/access-users/${u.id}`, { method: 'DELETE' })).users); }, `"${u.username}" removed.`);
+  if (locked == null) return <Card className="p-6 text-gray-500">{err || 'Loading…'}</Card>;
+  return (
+    <div className="space-y-4 max-w-2xl">
+      <Card className="p-4 sm:p-6 space-y-2">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-black text-gray-500 tracking-wider">LOCK YLP TAXI</p>
+            <p className="font-black text-lg">{locked ? '🔒 Locked: customers see "Coming soon"' : '🟢 Open: everyone can book'}</p>
+            <p className="text-sm text-gray-600">When locked, only the IDs below can open the app (button "Login with ID" at the top). Riders and admin are not affected.</p>
+          </div>
+          <Toggle on={locked} onChange={toggle} label="Lock YLP TAXI" />
+        </div>
+      </Card>
+      <Card className="p-4 sm:p-6 space-y-3">
+        <p className="text-[11px] font-black text-gray-500 tracking-wider">IDS THAT CAN OPEN THE APP WHILE LOCKED</p>
+        <form onSubmit={add} className="grid sm:grid-cols-3 gap-2 items-end">
+          <Field label="ID" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="e.g. ravi" required minLength={3} maxLength={40} autoComplete="off" />
+          <Field label="Password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="6+ characters" required minLength={6} maxLength={128} autoComplete="new-password" />
+          <Field label="Name (optional)" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="who it is for" maxLength={80} />
+          <div className="sm:col-span-3"><Button type="submit">ADD ID</Button></div>
+        </form>
+        <ErrorText msg={err} />
+        {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+        {users.length === 0 ? <p className="text-sm text-gray-500">No IDs yet.</p> : (
+          <ul className="divide-y divide-gray-100 text-sm">
+            {users.map((u) => (
+              <li key={u.id} className="flex items-center justify-between gap-2 py-2">
+                <span className="min-w-0">
+                  <b className={u.active ? '' : 'line-through text-gray-400'}>{u.username}</b>{u.label ? <span className="text-gray-500"> · {u.label}</span> : null}
+                  <span className="block text-xs text-gray-500">{u.last_login_at ? `Last used ${new Date(u.last_login_at).toLocaleString()}` : 'Not used yet'}</span>
+                </span>
+                <span className="flex gap-3 shrink-0">
+                  <button type="button" onClick={() => setActive(u)} className="text-xs font-bold underline cursor-pointer">{u.active ? 'SWITCH OFF' : 'SWITCH ON'}</button>
+                  <button type="button" onClick={() => remove(u)} className="text-xs font-bold text-red-600 cursor-pointer">REMOVE</button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
   );
 }
 

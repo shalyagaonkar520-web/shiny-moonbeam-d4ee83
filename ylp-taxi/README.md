@@ -170,3 +170,8 @@ All JSON. Staff and customer identity are cookies set by the server.
 | GET | `/api/health` | anyone | database check |
 
 Socket.IO events (server → browser): `ride:new`, `ride:gone` (drivers); `booking:update` (customer, assigned driver, admins); `driver:location`; `booking:arrived`; `driver:status`; `fare:update`.
+
+## Quick ride and app lock
+
+- **Quick ride** is the default on the customer screen: only a pickup, the customer tells the rider where to go, and the fare is the meter (₹/km travelled, minimum fare). The top button switches to **Destination** (pickup + destination, approx fare shown). Quick rides skip the "complete only near the destination" rule.
+- **App lock** (Admin → App lock): when on, customers see "Coming soon". The **Login with ID** button at the top accepts only IDs and passwords created on that admin screen (6+ characters, stored hashed; switching an ID off or removing it stops it at once). Riders and the admin are not affected. Endpoints: `POST /api/access/login`, `GET/PUT /api/admin/app-lock`, `POST/PUT/DELETE /api/admin/access-users`. Locked requests get HTTP 423 `app_locked`.

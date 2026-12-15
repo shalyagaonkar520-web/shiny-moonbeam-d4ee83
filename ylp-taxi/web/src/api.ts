@@ -6,6 +6,7 @@ export type Status =
   | 'PICKUP_OTP_VERIFIED' | 'RIDE_IN_PROGRESS' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED' | 'NO_DRIVER_AVAILABLE';
 
 export type Booking = {
+  quick?: boolean;
   id: string; code: string; status: Status;
   pickup: Place; drop: Place;
   distance_km: number; duration_min: number; route_source: string;

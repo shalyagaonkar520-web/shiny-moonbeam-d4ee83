@@ -10,6 +10,7 @@ import { emitAll } from '../realtime.js';
 import { config } from '../config.js';
 import { serviceArea, saveArea, publicArea } from '../area.js';
 import { rideRules, saveRules } from '../rules.js';
+import { appLocked, saveLock } from '../lock.js';
 import { placeStats, syncPlaces } from '../places.js';
 
 export const adminRouter = express.Router();
@@ -137,6 +138,51 @@ adminRouter.delete('/custom-places/:id', wrap(async (req, res) => {
   await query("DELETE FROM geo_cache WHERE key LIKE 'search%'");
   await audit(req, 'place.delete', 'places', req.params.id, { name: rows[0].name });
   res.json({ ok: true });
+}));
+
+// ---- app lock + access IDs -------------------------------------------------------
+const accessUsers = async () => (await query('SELECT id, username, label, active, created_at, last_login_at FROM access_users ORDER BY created_at DESC')).rows;
+adminRouter.get('/app-lock', wrap(async (_req, res) => res.json({ locked: appLocked(), users: await accessUsers() })));
+adminRouter.put('/app-lock', wrap(async (req, res) => {
+  const b = z.object({ locked: z.boolean() }).safeParse(req.body);
+  if (!b.success) throw new HttpError(400, 'Say locked true or false.');
+  await saveLock(b.data.locked, req.user.id);
+  await audit(req, b.data.locked ? 'app.lock' : 'app.unlock', 'app_lock_settings', null, b.data);
+  emitAll('lock:update', { locked: b.data.locked });
+  res.json({ locked: appLocked() });
+}));
+const accessUser = z.object({
+  username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/),
+  password: z.string().min(6).max(128),
+  label: z.string().trim().max(80).optional().default(''),
+});
+adminRouter.post('/access-users', wrap(async (req, res) => {
+  const b = accessUser.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, 'ID: 3–40 letters, numbers, dot, dash or underscore. Password: at least 6 characters.');
+  try {
+    const { rows: [u] } = await query('INSERT INTO access_users (username, password_hash, label, created_by) VALUES ($1, $2, $3, $4) RETURNING id',
+      [b.data.username, await hashPassword(b.data.password), b.data.label, req.user.id]);
+    await audit(req, 'access_user.add', 'access_users', u.id, { username: b.data.username, label: b.data.label });
+  } catch (e) {
+    if (e.code === '23505') throw new HttpError(409, 'That ID already exists.', 'exists');
+    throw e;
+  }
+  res.status(201).json({ users: await accessUsers() });
+}));
+adminRouter.put('/access-users/:aid', wrap(async (req, res) => {
+  const b = z.object({ active: z.boolean().optional(), password: z.string().min(6).max(128).optional() }).safeParse(req.body);
+  if (!b.success || !/^\d+$/.test(req.params.aid)) throw new HttpError(400, 'Password must be at least 6 characters.');
+  if (b.data.active != null) await query('UPDATE access_users SET active = $2 WHERE id = $1', [req.params.aid, b.data.active]);
+  if (b.data.password) await query('UPDATE access_users SET password_hash = $2 WHERE id = $1', [req.params.aid, await hashPassword(b.data.password)]);
+  await audit(req, 'access_user.update', 'access_users', req.params.aid, { active: b.data.active, password_changed: !!b.data.password });
+  res.json({ users: await accessUsers() });
+}));
+adminRouter.delete('/access-users/:aid', wrap(async (req, res) => {
+  if (!/^\d+$/.test(req.params.aid)) throw new HttpError(400, 'Bad id.');
+  const { rows } = await query('DELETE FROM access_users WHERE id = $1 RETURNING username', [req.params.aid]);
+  if (!rows.length) throw new HttpError(404, 'Not found.');
+  await audit(req, 'access_user.delete', 'access_users', req.params.aid, { username: rows[0].username });
+  res.json({ users: await accessUsers() });
 }));
 
 // ---- ride rules (location checks) ----------------------------------------------

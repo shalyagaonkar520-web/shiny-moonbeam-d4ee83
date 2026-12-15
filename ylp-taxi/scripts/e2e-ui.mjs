@@ -100,6 +100,7 @@ try {
   step(2, 'Customer detects location (pickup filled in)');
 
   // 3. Destination: open "Where to?", choose on map, move the map, confirm
+  await c.getByRole('button', { name: /Destination/ }).click();
   await c.getByText('Add your destination').click();
   await c.getByRole('button', { name: /Choose on map/ }).click();
   const map = c.locator('.leaflet-container').last();
@@ -246,6 +247,40 @@ try {
   const found = await (await fetch(base + '/api/places/search?q=mes%20ground')).json();
   if (found.places?.[0]?.name !== 'MES Ground') throw new Error('added place not found: ' + JSON.stringify(found).slice(0, 200));
   console.log('✔ extra: admin added a place and customers can search it');
+
+  // Extra: quick ride is the default (pickup only, ₹/km shown).
+  await c.goto(base + '/');
+  await c.waitForLoadState('networkidle');
+  const again = c.getByRole('button', { name: 'BOOK ANOTHER RIDE' });
+  if (await again.isVisible().catch(() => false)) await again.click();
+  await c.getByText('BOOK QUICK RIDE').waitFor({ timeout: 10000 });
+  await c.getByText('PER KM').waitFor();
+  await shot(c, '13-customer-quick-ride');
+  console.log('✔ extra: quick ride is the default (no destination, price per km)');
+
+  // Extra: admin locks the app; customers see Coming soon; an admin-made ID opens it.
+  await a.getByRole('button', { name: 'App lock' }).click();
+  await a.getByRole('switch', { name: 'Lock YLP TAXI' }).click();
+  await a.getByText('Locked. Customers now see').waitFor();
+  await a.getByPlaceholder('e.g. ravi').fill('tester1');
+  await a.getByPlaceholder('6+ characters').fill('secret12');
+  await a.getByRole('button', { name: 'ADD ID' }).click();
+  await a.getByText('can now open YLP TAXI').waitFor();
+  await shot(a, '14-admin-app-lock');
+  await c.goto(base + '/');
+  await c.getByText('Coming soon').waitFor({ timeout: 10000 });
+  await shot(c, '15-customer-coming-soon');
+  await c.getByRole('button', { name: /Login with ID/ }).click();
+  await c.getByLabel('ID', { exact: true }).fill('tester1');
+  await c.getByLabel('Password', { exact: true }).fill('wrongpass');
+  await c.getByRole('button', { name: 'OPEN YLP TAXI' }).click();
+  await c.getByText('Wrong ID or password').waitFor();
+  await c.getByLabel('Password', { exact: true }).fill('secret12');
+  await c.getByRole('button', { name: 'OPEN YLP TAXI' }).click();
+  await c.getByText('Add your pickup location').or(c.getByText('PICKUP', { exact: true })).first().waitFor({ timeout: 10000 });
+  await a.getByRole('switch', { name: 'Lock YLP TAXI' }).click();
+  await a.getByText('Unlocked. Everyone can book again').waitFor();
+  console.log('✔ extra: admin lock shows Coming soon; ID/password login opens the app');
 } catch (e) {
   failed = e;
   console.error('✖ FAILED:', e.message);

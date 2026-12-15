@@ -32,11 +32,12 @@ customerRouter.get('/me', requireCustomer, (req, res) => {
 });
 
 const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), address: z.string().trim().min(2).max(240) });
-const bookBody = z.object({ pickup: point, drop: point, expected_fare: z.number().nonnegative().optional() });
+const bookBody = z.object({ pickup: point, drop: point.optional(), quick: z.boolean().optional(), expected_fare: z.number().nonnegative().optional() })
+  .refine((b) => b.quick || b.drop, { message: 'drop required' });
 
 customerRouter.post('/bookings', requireCustomer, bookLimit, wrap(async (req, res) => {
   const b = bookBody.safeParse(req.body);
-  if (!b.success) throw new HttpError(400, 'Choose a pickup and a destination.');
+  if (!b.success) throw new HttpError(400, 'Choose a pickup and a destination, or book a quick ride.');
   const booking = await createBooking(req.customer, b.data);
   res.status(201).json({ booking: customerView(booking) });
 }));

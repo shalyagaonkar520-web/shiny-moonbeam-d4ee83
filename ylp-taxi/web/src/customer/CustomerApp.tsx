@@ -4,7 +4,7 @@ import { getSocket, resetSocket } from '../socket';
 import MapView, { type Pin } from '../common/MapView';
 import { Button, Card, ErrorText, Field, Logo } from '../common/ui';
 import PlacePicker from './PlacePicker';
-import { Contact, Meter } from '../common/ride';
+import { Contact, Meter, meterFare } from '../common/ride';
 
 type Area = { mode: 'india' | 'radius'; radiusKm: number | null; maxTripKm: number; center: LatLng };
 type Fare = { base_fare: number; min_fare: number; per_km: number; additional_charge: number };
@@ -30,6 +30,8 @@ export default function CustomerApp() {
   const [toast, setToast] = useState<string | null>(null);
   const [fit, setFit] = useState(0);
   const [quoteNonce, setQuoteNonce] = useState(0);
+  // Quick ride (default): pickup only, the customer tells the rider where to go, the meter sets the fare.
+  const [quick, setQuick] = useState(true);
 
   const center = cfg?.center ?? { lat: 14.9651, lng: 74.7105 };
 
@@ -100,7 +102,7 @@ export default function CustomerApp() {
   // ---- quote whenever both points are known ----
   useEffect(() => {
     setQuote(null);
-    if (!pickup || !drop) return;
+    if (quick || !pickup || !drop) return;
     let gone = false;
     setQuoting(true); setErr(null);
     api<Quote>('/quote', { body: { pickup: { lat: pickup.lat, lng: pickup.lng }, drop: { lat: drop.lat, lng: drop.lng } } })
@@ -108,7 +110,7 @@ export default function CustomerApp() {
       .catch((e) => !gone && setErr(e instanceof ApiError ? e.message : 'Could not work out the fare.'))
       .finally(() => !gone && setQuoting(false));
     return () => { gone = true; };
-  }, [pickup?.lat, pickup?.lng, drop?.lat, drop?.lng, quoteNonce]);
+  }, [pickup?.lat, pickup?.lng, drop?.lat, drop?.lng, quoteNonce, quick]);
 
   const reverse = useCallback(async (p: LatLng): Promise<Place> => {
     try { return await api<Place>(`/places/reverse?lat=${p.lat}&lng=${p.lng}`); }
@@ -151,14 +153,16 @@ export default function CustomerApp() {
   };
 
   const book = async (who: Customer | null = customer) => {
-    if (!pickup || !drop || !quote) return;
+    if (!pickup || (!quick && (!drop || !quote))) return;
     if (!who) { setAskDetails(true); return; }
     setBusy(true); setErr(null);
     try {
-      const r = await api<{ booking: Booking }>('/customer/bookings', { body: { pickup, drop, expected_fare: quote.fare } });
+      const body = quick ? { pickup, quick: true, expected_fare: cfg?.fare ? meterFare(cfg.fare as unknown as Record<string, unknown>, 0) : undefined } : { pickup, drop, expected_fare: quote!.fare };
+      const r = await api<{ booking: Booking }>('/customer/bookings', { body });
       setBooking(r.booking);
       setLive(null);
     } catch (e) {
+      if (e instanceof ApiError && e.code === 'app_locked') { window.location.reload(); return; }
       if (e instanceof ApiError && e.code === 'no_customer') { setCustomer(null); setAskDetails(true); }
       else if (e instanceof ApiError && e.code === 'fare_changed') { setQuoteNonce((n) => n + 1); setToast(e.message); }
       else setErr(e instanceof ApiError ? e.message : 'Booking failed. Please try again.');
@@ -179,18 +183,18 @@ export default function CustomerApp() {
     const dp = booking ? booking.drop : drop;
     const inRide = booking?.status === 'RIDE_IN_PROGRESS';
     if (pk && !inRide) out.push({ id: 'pickup', kind: 'pickup', lat: pk.lat, lng: pk.lng, draggable: !booking, title: 'Pickup', label: booking ? 'Pickup' : 'My Location' });
-    if (dp && (!booking || inRide || booking.status === 'DRIVER_SEARCHING' || booking.status === 'COMPLETED')) out.push({ id: 'drop', kind: 'drop', lat: dp.lat, lng: dp.lng, title: 'Destination' });
+    if (dp && !(booking ? booking.quick : quick) && (!booking || inRide || booking.status === 'DRIVER_SEARCHING' || booking.status === 'COMPLETED')) out.push({ id: 'drop', kind: 'drop', lat: dp.lat, lng: dp.lng, title: 'Destination' });
     const dl = live ?? booking?.driver?.location;
     if (booking && dl && ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'RIDE_IN_PROGRESS'].includes(booking.status)) out.push({ id: 'driver', kind: 'driver', lat: dl.lat, lng: dl.lng, title: 'Your scooter rider', label: booking.status === 'RIDE_IN_PROGRESS' ? undefined : 'Rider' });
     return out;
-  }, [booking, pickup, drop, live]);
+  }, [booking, pickup, drop, live, quick]);
 
   // Route line: planned trip before booking; driver -> pickup while arriving; driver -> drop during the ride.
   const [trackLine, setTrackLine] = useState<[number, number][] | null>(null);
   const lastRouteFrom = useRef<LatLng | null>(null);
   const driverPos = live ?? booking?.driver?.location ?? null;
   useEffect(() => {
-    if (!booking || !driverPos || !['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'RIDE_IN_PROGRESS'].includes(booking.status)) { setTrackLine(null); lastRouteFrom.current = null; return; }
+    if (!booking || !driverPos || !['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'RIDE_IN_PROGRESS'].includes(booking.status) || (booking.quick && booking.status === 'RIDE_IN_PROGRESS')) { setTrackLine(null); lastRouteFrom.current = null; return; }
     const target = booking.status === 'RIDE_IN_PROGRESS' ? booking.drop : booking.pickup;
     if (lastRouteFrom.current && kmBetween(lastRouteFrom.current, driverPos) < 0.15 && trackLine) return;
     lastRouteFrom.current = { lat: driverPos.lat, lng: driverPos.lng };
@@ -199,7 +203,7 @@ export default function CustomerApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.status, driverPos?.lat, driverPos?.lng]);
 
-  const routeLine = booking ? trackLine : quote?.geometry ?? null;
+  const routeLine = booking ? trackLine : quick ? null : quote?.geometry ?? null;
   const perKm = quote ? Number(quote.fare_breakdown.per_km) : cfg?.fare?.per_km ?? 19;
 
   return (
@@ -213,6 +217,12 @@ export default function CustomerApp() {
       <div className="absolute top-0 left-0 right-0 z-[500] p-3 pointer-events-none">
         <div className="flex items-center justify-between">
           <div className="pointer-events-auto bg-white rounded-[22px] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,.16)]"><Logo size="lg" /></div>
+          {!booking && (
+            <button onClick={() => { setQuick((v) => !v); setErr(null); setFit((f) => f + 1); }}
+              className="pointer-events-auto mr-[60px] whitespace-nowrap rounded-full bg-ink text-white px-3 py-2.5 text-xs sm:text-sm font-black shadow-lg cursor-pointer active:scale-95">
+              {quick ? '📍 Destination' : '⚡ Quick ride'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -238,7 +248,7 @@ export default function CustomerApp() {
                   </span>
                   <span className="text-gray-400 text-xl" aria-hidden>›</span>
                 </button>
-                <button onClick={() => setPicker('drop')} className="w-full flex items-center gap-4 px-4 py-3.5 text-left cursor-pointer">
+                {!quick && <button onClick={() => setPicker('drop')} className="w-full flex items-center gap-4 px-4 py-3.5 text-left cursor-pointer">
                   <span className="w-4 h-4 rounded-sm bg-red-600 shrink-0" aria-hidden />
                   <span className="min-w-0 flex-1">
                     {drop ? (<>
@@ -249,9 +259,24 @@ export default function CustomerApp() {
                     </>)}
                   </span>
                   <span className="text-gray-400 text-xl" aria-hidden>›</span>
-                </button>
+                </button>}
               </div>
 
+              {quick && <p className="text-sm font-black text-ink -mb-1">⚡ QUICK RIDE <span className="font-semibold text-gray-500">· tell the rider where to go</span></p>}
+              {quick ? (
+              <div className={`flex items-center gap-3 rounded-[22px] border-2 px-4 py-3 ${pickup ? 'border-ink bg-ylp/15' : 'border-gray-200'}`}>
+                <span className="text-4xl leading-none" aria-hidden>🛵</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-lg font-black leading-tight">Scooter</span>
+                  <span className="block text-sm font-semibold text-gray-600">Pay only for the km you travel</span>
+                  <span className="block text-xs text-gray-500">Minimum {rupees(cfg?.fare ? meterFare(cfg.fare as unknown as Record<string, unknown>, 0) : perKm)}</span>
+                </span>
+                <span className="text-right shrink-0">
+                  <span className="block text-2xl font-black tabular-nums">₹{perKm}</span>
+                  <span className="block text-[11px] font-extrabold text-gray-500">PER KM</span>
+                </span>
+              </div>
+              ) : (
               <div className={`flex items-center gap-3 rounded-[22px] border-2 px-4 py-3 ${quote ? 'border-ink bg-ylp/15' : 'border-gray-200'}`}>
                 <span className="text-4xl leading-none" aria-hidden>🛵</span>
                 <span className="flex-1 min-w-0">
@@ -264,12 +289,13 @@ export default function CustomerApp() {
                   <span className="block text-2xl font-black tabular-nums">{quote ? rupees(quote.fare) : quoting ? '…' : '–'}</span>
                 </span>
               </div>
-              {quote && <p className="text-xs text-gray-500 -mt-1">Final fare = km actually travelled × ₹{perKm}. The meter runs during the ride.</p>}
+              )}
+              {!quick && quote && <p className="text-xs text-gray-500 -mt-1">Final fare = km actually travelled × ₹{perKm}. The meter runs during the ride.</p>}
               {quote?.route_source === 'estimate' && <p className="text-[11px] text-amber-700">Road route unavailable right now: distance is an estimate.</p>}
               <ErrorText msg={err} />
-              <button onClick={() => book()} disabled={!quote || busy || quoting}
+              <button onClick={() => book()} disabled={busy || (quick ? !pickup || locating : !quote || quoting)}
                 className="w-full flex items-center justify-center gap-3 rounded-[22px] bg-ylp hover:bg-ylp-dark py-4 text-xl font-black tracking-wide text-ink shadow-md cursor-pointer active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed">
-                <span aria-hidden className="text-2xl">🛵</span> <span className="leading-tight">{busy ? 'BOOKING…' : 'BOOK SCOOTER'}</span>
+                <span aria-hidden className="text-2xl">🛵</span> <span className="leading-tight">{busy ? 'BOOKING…' : quick ? 'BOOK QUICK RIDE' : 'BOOK SCOOTER'}</span>
               </button>
               <p className="text-sm text-gray-600 text-center">Pay the rider directly in cash or UPI.</p>
             </Card>
@@ -363,7 +389,7 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
   const Route = () => (
     <div className="rounded-2xl bg-gray-50 p-3 space-y-2 text-sm">
       <p className="flex gap-2"><span className="w-2.5 h-2.5 mt-1.5 rounded-full bg-green-600 shrink-0" /> <span className="font-semibold">{b.pickup.address}</span></p>
-      <p className="flex gap-2"><span className="w-2.5 h-2.5 mt-1.5 rounded-sm bg-red-600 shrink-0" /> <span className="font-semibold">{b.drop.address}</span></p>
+      <p className="flex gap-2"><span className="w-2.5 h-2.5 mt-1.5 rounded-sm bg-red-600 shrink-0" /> <span className="font-semibold">{b.quick ? '⚡ Quick ride: tell the rider where to go' : b.drop.address}</span></p>
     </div>
   );
   const Otp = () => (b.otp ? (
@@ -388,7 +414,7 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
           </div>
         </div>
         <Route />
-        <div className="flex justify-between items-center"><span className="text-sm text-gray-500">Approx fare (by meter)</span><span className="text-xl font-black">{rupees(b.fare)}</span></div>
+        <div className="flex justify-between items-center"><span className="text-sm text-gray-500">{b.quick ? 'Fare (meter)' : 'Approx fare (by meter)'}</span><span className="text-xl font-black">{b.quick ? `₹${Number(b.fare_breakdown.per_km)} / km` : rupees(b.fare)}</span></div>
         <Otp />
         <ErrorText msg={err} />
         <Button kind="ghost" onClick={cancel} disabled={busy}>Cancel ride</Button>
@@ -435,10 +461,10 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
           <p className="text-sm text-gray-500">Pickup verified · Booking #{b.code}</p>
         </div>
         <Route />
-        <div className="grid grid-cols-2 gap-2 text-center">
+        {!b.quick && <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">TO DESTINATION</p><p className="font-black">{live?.to === 'drop' ? `${live.distance_km} km` : `${b.distance_km} km`}</p></div>
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">APPROX FARE</p><p className="font-black">{rupees(b.fare)}</p></div>
-        </div>
+        </div>}
         <Meter km={live?.travelled_km ?? b.travelled_km ?? 0} breakdown={b.fare_breakdown} />
         {b.driver && <p className="text-center text-sm text-gray-600">With {b.driver.name}</p>}
         {b.driver?.phone && <Contact phone={b.driver.phone} who="rider" />}
@@ -455,7 +481,8 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
         <div className="rounded-2xl bg-gray-50 p-3 text-sm space-y-1 text-left">
           {b.actual_distance_km != null
             ? <p className="flex justify-between"><span>{b.actual_distance_km.toFixed(2)} km × ₹{Number(b.fare_breakdown.per_km)}/km</span><b>{rupees((b.final_fare ?? b.fare) - b.waiting_charge)}</b></p>
-            : <p className="flex justify-between"><span>Trip fare (approx {b.distance_km} km)</span><b>{rupees(b.fare)}</b></p>}
+            : <p className="flex justify-between"><span>{b.quick ? 'Minimum fare' : `Trip fare (approx ${b.distance_km} km)`}</span><b>{rupees(b.fare)}</b></p>}
+          {b.actual_distance_km != null && Math.round(b.actual_distance_km * Number(b.fare_breakdown.per_km)) < Number(b.fare_breakdown.min_fare) && <p className="text-xs text-gray-500">Minimum fare {rupees(Number(b.fare_breakdown.min_fare))} applies</p>}
           {b.waiting_charge > 0 && <p className="flex justify-between"><span>Waiting charge</span><b>{rupees(b.waiting_charge)}</b></p>}
           <p className="flex justify-between text-lg pt-1 border-t border-gray-200"><span className="font-bold">Total to pay</span><b>{rupees(b.final_fare ?? b.fare)}</b></p>
         </div>

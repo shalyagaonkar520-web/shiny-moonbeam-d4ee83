@@ -15,6 +15,7 @@ process.env.SEARCH_TIMEOUT_SEC = '180';
 process.env.OTP_MAX_ATTEMPTS = '3';
 process.env.GEO_RATE_PER_MIN = '1000';
 process.env.BOOK_RATE_PER_10MIN = '1000';
+process.env.ACCESS_RATE_PER_10MIN = '1000';
 process.env.BOOTSTRAP_ADMIN_EMAIL = 'admin@test.local';
 process.env.BOOTSTRAP_ADMIN_PASSWORD = 'Boot1234';
 process.env.BOOTSTRAP_DRIVER_EMAIL = 'driver@test.local';
@@ -488,4 +489,72 @@ test('input is validated', async () => {
   assert.equal((await cust.post('/api/customer/bookings', { pickup: PICK })).status, 400);
   assert.equal((await cust.get('/api/customer/bookings/not-a-uuid')).status, 404);
   assert.equal((await new Client(base).post('/api/auth/login', { email: 'nope', password: 'x' })).status, 400);
+});
+
+test('quick ride: pickup only, the meter sets the fare, completes anywhere', async () => {
+  const { c: driver } = await staff('driver@test.local', 'Driver2024x');
+  await driver.post('/api/driver/online', { online: true });
+  await driver.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 8 });
+  const cust = await newCustomer('Quick', '9000000014');
+  assert.equal((await cust.post('/api/customer/bookings', { pickup: PICK })).status, 400, 'no destination and not quick');
+  const r = await cust.post('/api/customer/bookings', { pickup: PICK, quick: true });
+  assert.equal(r.status, 201);
+  const bk = r.body.booking;
+  assert.equal(bk.quick, true);
+  assert.equal(bk.fare, Number(bk.fare_breakdown.min_fare) + Number(bk.fare_breakdown.additional_charge || 0), 'shown price is the minimum');
+  const tg = (await query("SELECT message FROM notifications WHERE booking_id = $1 AND audience = 'admin'", [bk.id])).rows;
+  for (let i = 0; i < 20 && !tg.length; i++) { await new Promise((s) => setTimeout(s, 100)); tg.push(...(await query("SELECT message FROM notifications WHERE booking_id = $1 AND audience = 'admin'", [bk.id])).rows); }
+  assert.ok(tg.some((m) => m.message.includes('QUICK RIDE')), 'Telegram says it is a quick ride');
+
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/start`);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 200);
+  let lat = PICK.lat;
+  for (let i = 0; i < 20; i++) { lat += 0.001; await driver.post('/api/driver/location', { lat, lng: PICK.lng, accuracy: 8 }); await new Promise((s) => setTimeout(s, 60)); }
+  // ~2.2 km away from the pickup; "complete only near the destination" is on but a quick ride has no destination.
+  const done = await driver.post(`/api/driver/bookings/${bk.id}/complete`);
+  assert.equal(done.status, 200);
+  const b = done.body.booking;
+  assert.ok(Math.abs(b.actual_distance_km - 2.212) < 0.03, `travelled ${b.actual_distance_km}`);
+  assert.equal(b.final_fare, Math.round(Math.max(Number(b.fare_breakdown.min_fare), Number(b.fare_breakdown.base_fare) + Number(b.fare_breakdown.per_km) * b.actual_distance_km) + Number(b.fare_breakdown.additional_charge || 0)) + Number(b.waiting_charge || 0));
+  driver.close(); cust.close();
+});
+
+test('app lock: customers see coming soon; only admin-made IDs get in', async () => {
+  const admin = new Client(base);
+  assert.equal((await admin.post('/api/auth/login', { email: 'admin@test.local', password: 'Admin2024x' })).status, 200);
+  const cust = await newCustomer('Locked', '9000000015');
+  const body = { pickup: PICK, drop: DROP };
+  assert.equal((await cust.put('/api/admin/app-lock', { locked: true })).status, 401, 'customers cannot lock');
+  assert.equal((await admin.put('/api/admin/app-lock', { locked: true })).status, 200);
+  let cfg = (await cust.get('/api/config')).body;
+  assert.equal(cfg.locked, true); assert.equal(cfg.access, false);
+  assert.equal((await cust.post('/api/quote', body)).status, 423);
+  assert.equal((await cust.post('/api/customer/bookings', { pickup: PICK, quick: true })).status, 423);
+  assert.equal((await admin.post('/api/quote', body)).status, 200, 'the admin can still try it');
+
+  assert.equal((await admin.post('/api/admin/access-users', { username: 'ab', password: 'secret12' })).status, 400);
+  const add = await admin.post('/api/admin/access-users', { username: 'Tester1', password: 'secret12', label: 'Ravi' });
+  assert.equal(add.status, 201);
+  assert.equal((await admin.post('/api/admin/access-users', { username: 'tester1', password: 'secret99' })).status, 409);
+  const id = add.body.users.find((u) => u.username === 'tester1').id;
+
+  assert.equal((await cust.post('/api/access/login', { username: 'tester1', password: 'wrong123' })).status, 401);
+  assert.equal((await cust.post('/api/access/login', { username: 'nobody', password: 'secret12' })).status, 401);
+  assert.equal((await cust.post('/api/access/login', { username: 'TESTER1', password: 'secret12' })).status, 200);
+  cfg = (await cust.get('/api/config')).body;
+  assert.equal(cfg.access, true);
+  assert.equal((await cust.post('/api/quote', body)).status, 200, 'with an ID the app works');
+
+  assert.equal((await admin.put(`/api/admin/access-users/${id}`, { active: false })).status, 200);
+  assert.equal((await cust.post('/api/quote', body)).status, 423, 'a disabled ID stops working at once');
+  assert.equal((await admin.put(`/api/admin/access-users/${id}`, { active: true })).status, 200);
+  assert.equal((await cust.post('/api/quote', body)).status, 200);
+  assert.equal((await admin.del(`/api/admin/access-users/${id}`)).status, 200);
+  assert.equal((await cust.post('/api/quote', body)).status, 423, 'a removed ID stops working');
+
+  assert.equal((await admin.put('/api/admin/app-lock', { locked: false })).status, 200);
+  assert.equal((await cust.post('/api/quote', body)).status, 200, 'unlocked: open to everyone');
+  assert.ok((await query("SELECT 1 FROM audit_logs WHERE action = 'app.lock'")).rows.length >= 1);
+  cust.close();
 });

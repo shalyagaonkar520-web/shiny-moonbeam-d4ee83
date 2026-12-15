@@ -9,6 +9,7 @@ import { identify, originGuard } from './auth.js';
 import { HttpError } from './util.js';
 import { publicRouter } from './routes/public.js';
 import { customerRouter } from './routes/customer.js';
+import { requireAccess } from './lock.js';
 import { authRouter } from './routes/auth.js';
 import { driverRouter } from './routes/driver.js';
 import { adminRouter } from './routes/admin.js';
@@ -43,7 +44,7 @@ export function createApp() {
 
   app.use('/api', publicRouter);
   app.use('/api/auth', authRouter);
-  app.use('/api/customer', customerRouter);
+  app.use('/api/customer', requireAccess, customerRouter);
   app.use('/api/driver', driverRouter);
   app.use('/api/admin', adminRouter);
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found.')));
