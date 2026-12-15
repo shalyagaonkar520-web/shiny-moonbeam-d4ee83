@@ -104,6 +104,41 @@ adminRouter.post('/places/sync', wrap(async (req, res) => {
   res.status(202).json({ started: true });
 }));
 
+// ---- places added by the admin (grounds, cross roads, lanes, shops missing from the maps) ----
+const PLACE_TYPES = ['ground', 'road', 'cross', 'area', 'shop', 'school', 'college', 'temple', 'hospital', 'bank', 'office', 'landmark', 'other'];
+const customPlace = z.object({
+  name: z.string().trim().min(2).max(120),
+  type: z.enum(PLACE_TYPES),
+  address: z.string().trim().max(200).optional().default(''),
+  lat: z.number().min(6).max(37.5),
+  lng: z.number().min(68).max(97.5),
+});
+adminRouter.get('/custom-places', wrap(async (_req, res) => {
+  const { rows } = await query("SELECT osm_id::text AS id, name, split_part(kind, '=', 2) AS type, address, lat, lng, updated_at FROM places WHERE osm_type = 'a' ORDER BY updated_at DESC");
+  res.json({ places: rows, types: PLACE_TYPES });
+}));
+adminRouter.post('/custom-places', wrap(async (req, res) => {
+  const b = customPlace.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, 'invalid', 'Give a name (2–120 letters), a type and a point on the map.');
+  const p = b.data;
+  const search = [p.name, p.address].filter(Boolean).join(' | ').toLowerCase();
+  const { rows: [r] } = await query(
+    `INSERT INTO places (osm_type, osm_id, name, name_search, kind, address, lat, lng, updated_at)
+     VALUES ('a', (SELECT COALESCE(MAX(osm_id), 0) + 1 FROM places WHERE osm_type = 'a'), $1, $2, $3, $4, $5, $6, now())
+     RETURNING osm_id::text AS id`, [p.name, search, 'custom=' + p.type, p.address, p.lat, p.lng]);
+  await query("DELETE FROM geo_cache WHERE key LIKE 'search%'");
+  await audit(req, 'place.add', 'places', r.id, p);
+  res.status(201).json({ id: r.id });
+}));
+adminRouter.delete('/custom-places/:id', wrap(async (req, res) => {
+  if (!/^\d{1,18}$/.test(req.params.id)) throw new HttpError(400, 'invalid', 'Bad id.');
+  const { rows } = await query("DELETE FROM places WHERE osm_type = 'a' AND osm_id = $1 RETURNING name", [req.params.id]);
+  if (!rows.length) throw new HttpError(404, 'not_found', 'Place not found.');
+  await query("DELETE FROM geo_cache WHERE key LIKE 'search%'");
+  await audit(req, 'place.delete', 'places', req.params.id, { name: rows[0].name });
+  res.json({ ok: true });
+}));
+
 // ---- ride rules (location checks) ----------------------------------------------
 adminRouter.get('/ride-rules', wrap(async (_req, res) => res.json({ rules: rideRules() })));
 

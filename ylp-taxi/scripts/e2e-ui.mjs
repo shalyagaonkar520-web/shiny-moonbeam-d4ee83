@@ -230,6 +230,20 @@ try {
   await a.getByText('Saved. Bookings are open within 25 km').waitFor();
   await shot(a, '11-admin-service-area');
   console.log('✔ extra: admin service area set to 25 km');
+
+  // Extra: admin adds a place that is on no map, and a customer can find it.
+  await a.getByPlaceholder('e.g. MES Ground, 10th Cross, Kalammanagar').fill('MES Ground');
+  await a.locator('select').selectOption('ground');
+  const mp = a.getByText('ADD YOUR OWN PLACES').locator('xpath=ancestor::div[contains(@class,"p-4")][1]').locator('.leaflet-container');
+  const bx = await mp.boundingBox();
+  await a.mouse.click(bx.x + bx.width * 0.4, bx.y + bx.height * 0.45);
+  await a.getByRole('button', { name: 'SAVE PLACE' }).click();
+  await a.getByText('Saved "MES Ground"').waitFor();
+  await a.getByText('ADD YOUR OWN PLACES').scrollIntoViewIfNeeded();
+  await shot(a, '12-admin-add-place');
+  const found = await (await fetch(base + '/api/places/search?q=mes%20ground')).json();
+  if (found.places?.[0]?.name !== 'MES Ground') throw new Error('added place not found: ' + JSON.stringify(found).slice(0, 200));
+  console.log('✔ extra: admin added a place and customers can search it');
 } catch (e) {
   failed = e;
   console.error('✖ FAILED:', e.message);

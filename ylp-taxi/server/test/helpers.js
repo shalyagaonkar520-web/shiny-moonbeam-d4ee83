@@ -24,6 +24,7 @@ export class Client {
   get(p) { return this.req('GET', p); }
   post(p, b = {}) { return this.req('POST', p, b); }
   put(p, b) { return this.req('PUT', p, b); }
+  del(p) { return this.req('DELETE', p); }
   patch(p, b) { return this.req('PATCH', p, b); }
   connect() {
     const s = ioc(this.base, { extraHeaders: { Cookie: this.cookieHeader() }, transports: ['websocket'], reconnection: false });

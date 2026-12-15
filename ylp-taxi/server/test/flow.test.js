@@ -413,6 +413,22 @@ test('places: every saved place is searchable, nearest and best match first; any
   assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40 })).status, 200, 'older clients without the field still save');
   assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40, search_radius_km: 20 })).status, 200);
 
+  // The admin can add places missing from every map (grounds, cross roads) and customers find them.
+  assert.equal((await pub.post('/api/admin/custom-places', { name: 'X', type: 'ground', lat: 14.96, lng: 74.71 })).status, 401);
+  assert.equal((await admin.post('/api/admin/custom-places', { name: 'M', type: 'ground', lat: 14.96, lng: 74.71 })).status, 400);
+  const add = await admin.post('/api/admin/custom-places', { name: 'MES Ground', type: 'ground', address: 'near Bus Stand', lat: 14.9670, lng: 74.7120 });
+  assert.equal(add.status, 201);
+  await admin.post('/api/admin/custom-places', { name: '10th Cross', type: 'cross', lat: 14.9640, lng: 74.7090 });
+  r = await pub.get('/api/places/search?q=mes gro&lat=14.9651&lng=74.7105');
+  assert.equal(r.body.places[0]?.name, 'MES Ground');
+  r = await pub.get('/api/places/search?q=10th&lat=14.9651&lng=74.7105');
+  assert.equal(r.body.places[0]?.name, '10th Cross');
+  const mine = await admin.get('/api/admin/custom-places');
+  assert.equal(mine.body.places.length, 2);
+  assert.equal((await admin.del('/api/admin/custom-places/' + add.body.id)).status, 200);
+  r = await pub.get('/api/places/search?q=mes gro&lat=14.9651&lng=74.7105');
+  assert.equal(r.body.places.length, 0, 'removed places disappear from search');
+
   // A place that is on no map: the customer types a name and drops a pin.
   const cust = await newCustomer('Manual', '9000000012');
   const own = { lat: 14.9750, lng: 74.7200, address: 'Hegde House, near Sri Gramadevi Temple' };

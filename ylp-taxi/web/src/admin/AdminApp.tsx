@@ -68,7 +68,7 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         {tab === 'live' && <LiveMap tick={tick} />}
         {tab === 'drivers' && <Drivers tick={tick} />}
         {tab === 'fares' && <Fares />}
-        {tab === 'area' && <div className="space-y-4"><MapPlaces /><ServiceArea /></div>}
+        {tab === 'area' && <div className="space-y-4"><MapPlaces /><MyPlaces /><ServiceArea /></div>}
         {tab === 'rules' && <RideRules />}
         {tab === 'audit' && <Audit />}
       </main>
@@ -397,8 +397,80 @@ const KIND_NAMES: Record<string, string> = {
   highway: 'Roads & streets', building: 'Buildings', amenity: 'Services (schools, hospitals, temples, banks…)', shop: 'Shops',
   place: 'Villages, hamlets & areas', addr: 'House numbers / addresses', landuse: 'Land areas', natural: 'Natural features', waterway: 'Rivers & streams',
   tourism: 'Tourism', leisure: 'Leisure & parks', office: 'Offices', healthcare: 'Healthcare', boundary: 'Boundaries',
-  railway: 'Railway', public_transport: 'Bus stops & transport', historic: 'Historic', man_made: 'Man-made', craft: 'Crafts', business: 'Shops & businesses (Overture Maps)', other: 'Other',
+  railway: 'Railway', public_transport: 'Bus stops & transport', historic: 'Historic', man_made: 'Man-made', craft: 'Crafts', custom: 'Added by you (grounds, crosses, lanes…)', business: 'Shops & businesses (Overture Maps)', other: 'Other',
 };
+
+type MyPlace = { id: string; name: string; type: string; address: string; lat: number; lng: number };
+const TYPE_LABEL: Record<string, string> = { ground: 'Ground', road: 'Road', cross: 'Cross', area: 'Area / colony', shop: 'Shop', school: 'School', college: 'College', temple: 'Temple / mosque / church', hospital: 'Hospital / clinic', bank: 'Bank / ATM', office: 'Office', landmark: 'Landmark', other: 'Other' };
+
+function MyPlaces() {
+  const [list, setList] = useState<MyPlace[]>([]);
+  const [center, setCenter] = useState<LatLng | null>(null);
+  const [name, setName] = useState('');
+  const [type, setType] = useState('ground');
+  const [address, setAddress] = useState('');
+  const [pt, setPt] = useState<LatLng | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => api<{ places: MyPlace[] }>('/admin/custom-places').then((r) => setList(r.places)).catch(() => setErr('Could not load your places.')), []);
+  useEffect(() => { load(); api<{ center: LatLng }>('/admin/service-area').then((r) => setCenter(r.center)).catch(() => {}); }, [load]);
+  const add = async (e: React.FormEvent) => {
+    e.preventDefault(); setMsg(null); setErr(null);
+    if (!pt) { setErr('Tap the map to mark where the place is.'); return; }
+    setBusy(true);
+    try {
+      await api('/admin/custom-places', { method: 'POST', body: { name, type, address, lat: pt.lat, lng: pt.lng } });
+      setMsg(`Saved "${name}". Customers can search it now.`); setName(''); setAddress(''); setPt(null); load();
+    } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not save.'); } finally { setBusy(false); }
+  };
+  const remove = async (p: MyPlace) => {
+    setMsg(null); setErr(null);
+    try { await api(`/admin/custom-places/${p.id}`, { method: 'DELETE' }); setMsg(`Removed "${p.name}".`); load(); } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not remove.'); }
+  };
+  const pins: Pin[] = [
+    ...list.map((p) => ({ id: 'p' + p.id, kind: 'place' as const, lat: p.lat, lng: p.lng, title: p.name })),
+    ...(pt ? [{ id: 'new', kind: 'drop' as const, draggable: true, lat: pt.lat, lng: pt.lng, label: name || 'New place' }] : []),
+  ];
+  return (
+    <Card className="p-4 sm:p-6 max-w-2xl space-y-3">
+      <div>
+        <p className="text-[11px] font-black text-gray-500 tracking-wider">ADD YOUR OWN PLACES</p>
+        <p className="text-sm text-gray-600">Grounds, cross roads, lanes, colonies and shops that are not on any map. Type the name, tap the spot on the map, save.</p>
+      </div>
+      <form onSubmit={add} className="space-y-3">
+        <Field label="Place name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. MES Ground, 10th Cross, Kalammanagar" required minLength={2} maxLength={120} />
+        <label className="block">
+          <span className="block text-xs font-bold text-gray-600 mb-1">Type</span>
+          <select value={type} onChange={(e) => setType(e.target.value)} className="w-full rounded-xl border-2 border-gray-200 px-3 py-3 font-semibold">
+            {Object.entries(TYPE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+        <Field label="Area / nearby (optional)" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="e.g. near Bus Stand, Yellapur" maxLength={200} />
+        <div className="h-72 rounded-2xl overflow-hidden border border-gray-200">
+          {center && <MapView center={center} zoom={15} pins={pins} onMapClick={setPt} onPinDrag={(id, p) => { if (id === 'new') setPt(p); }} />}
+        </div>
+        <p className="text-xs text-gray-500">{pt ? `Marked at ${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)}. Tap again to move it.` : 'Tap the map where the place is.'}</p>
+        <ErrorText msg={err} />
+        {msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}
+        <Button type="submit" disabled={busy}>{busy ? 'SAVING…' : 'SAVE PLACE'}</Button>
+      </form>
+      {list.length > 0 && (
+        <div>
+          <p className="text-xs font-black text-gray-500 mb-1">YOUR PLACES ({list.length})</p>
+          <ul className="divide-y divide-gray-100 text-sm">
+            {list.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-2 py-2">
+                <span><b>{p.name}</b> <span className="text-gray-500">· {TYPE_LABEL[p.type] || p.type}{p.address ? ` · ${p.address}` : ''}</span></span>
+                <button type="button" onClick={() => remove(p)} className="text-red-600 font-bold text-xs shrink-0">REMOVE</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </Card>
+  );
+}
 
 function MapPlaces() {
   const [s, setS] = useState<PlaceStats | null>(null);
@@ -415,7 +487,7 @@ function MapPlaces() {
         <div>
           <p className="text-[11px] font-black text-gray-500 tracking-wider">MAP PLACES FOR SEARCH</p>
           <p className="text-3xl font-black tabular-nums">{s.total.toLocaleString('en-IN')}</p>
-          <p className="text-sm text-gray-600">named places from OpenStreetMap within {s.radius_km} km of Yellapur</p>
+          <p className="text-sm text-gray-600">places within {s.radius_km} km of Yellapur (OpenStreetMap, Overture Maps and places you added)</p>
         </div>
         <Button kind="dark" className="!w-auto px-4" disabled={s.running} onClick={refresh}>{s.running ? 'DOWNLOADING…' : 'REFRESH NOW'}</Button>
       </div>
