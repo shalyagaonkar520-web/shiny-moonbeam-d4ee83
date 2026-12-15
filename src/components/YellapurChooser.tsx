@@ -83,31 +83,30 @@ export default function YellapurChooser() {
             aria-disabled={TAXI_LOCKED}
             className="group text-left rounded-3xl overflow-hidden bg-white border border-gray-200 shadow-sm active:scale-[0.98] transition-all cursor-pointer"
           >
-            <div className="relative h-32 md:h-52 bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 overflow-hidden flex items-center justify-center">
-              <div className="text-center opacity-50 grayscale">
-                <div className="text-5xl md:text-7xl leading-none">🚕</div>
-                <div className="mt-2 inline-block bg-amber-400 text-gray-900 text-[11px] md:text-sm font-black tracking-wider rounded-md px-2 py-0.5">YLP TAXI</div>
-              </div>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="w-11 h-11 md:w-14 md:h-14 rounded-full bg-white/95 grid place-items-center shadow-lg">
-                  <Lock className="w-5 h-5 md:w-7 md:h-7 text-gray-900" aria-hidden />
-                </span>
-              </div>
-              <span className="absolute top-2.5 right-2.5 text-[10px] font-black uppercase tracking-wider bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full">Coming soon</span>
+            <div className="relative h-32 md:h-52 bg-amber-300 overflow-hidden">
+              <img src="/images/taxi/scooter-taxi.webp" alt="Scooter taxi rider in Yellapur" className={`w-full h-full object-cover object-[30%_40%] group-hover:scale-105 transition-transform duration-300 ${TAXI_LOCKED ? 'opacity-60 grayscale' : ''}`} />
+              {TAXI_LOCKED && (
+                <div className="absolute inset-0 flex items-center justify-center">
+                  <span className="w-11 h-11 md:w-14 md:h-14 rounded-full bg-white/95 grid place-items-center shadow-lg">
+                    <Lock className="w-5 h-5 md:w-7 md:h-7 text-gray-900" aria-hidden />
+                  </span>
+                </div>
+              )}
+              <span className="absolute top-2.5 left-2.5 text-[10px] font-black uppercase tracking-wider bg-amber-400 text-amber-950 px-2 py-0.5 rounded-full">{TAXI_LOCKED ? 'Coming soon' : 'New'}</span>
             </div>
             <div className="p-3 md:p-5 flex items-center gap-2">
               <div className="flex-1 min-w-0">
-                <h2 className="text-base md:text-xl font-black text-gray-900">Taxi</h2>
-                <p className="text-[11px] md:text-sm text-gray-500 leading-snug">Rides in Yellapur, coming soon</p>
+                <h2 className="text-base md:text-xl font-black text-gray-900">Book a taxi</h2>
+                <p className="text-[11px] md:text-sm text-gray-500 leading-snug">{TAXI_LOCKED ? 'Scooter rides in Yellapur, coming soon' : 'Scooter rides in Yellapur'}</p>
               </div>
-              <Lock className="w-4 h-4 md:w-5 md:h-5 text-gray-400 shrink-0" aria-hidden />
+              {TAXI_LOCKED ? <Lock className="w-4 h-4 md:w-5 md:h-5 text-gray-400 shrink-0" aria-hidden /> : <ChevronRight className="w-5 h-5 md:w-6 md:h-6 text-amber-600 shrink-0" />}
             </div>
           </button>
         </div>
 
         {soon && (
           <p className="mt-4 text-center text-sm font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-3" role="status">
-            YLP TAXI is coming soon. Please order food for now.
+            Taxi rides are coming soon. Please order food for now.
           </p>
         )}
       </div>
