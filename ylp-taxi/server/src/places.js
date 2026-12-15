@@ -67,71 +67,85 @@ export function syncPlaces({ reason = 'manual' } = {}) {
   return running;
 }
 
+// Progress of the current download, kept between retries so a failed tile does not throw away the others.
+let progress = null; // { startedAt: Date, done: Set<number>, source: string }
+
+function toRow(el, t, lat, lng) {
+  const names = [t.name, t['name:en'], t['name:kn'], t.alt_name, t.old_name, t.short_name].filter(Boolean);
+  const where = [t['addr:street'], t['addr:place'] || t['addr:village'], t['addr:city'] || t['is_in']].filter(Boolean);
+  return {
+    osm_type: el.type[0], osm_id: el.id,
+    name: t['name:en'] && /[^\x00-\x7f]/.test(t.name) ? `${t['name:en']} (${t.name})` : t.name,
+    name_search: [...new Set(names.map((n) => n.toLowerCase()))].join(' | '),
+    kind: kindOf(t), address: where.join(', '), lat: round(lat, 7), lng: round(lng, 7),
+  };
+}
+
+async function saveRows(rows) {
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500);
+    const vals = [];
+    const params = [];
+    chunk.forEach((r, k) => {
+      const b = k * 8;
+      vals.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},now())`);
+      params.push(r.osm_type, r.osm_id, r.name, r.name_search, r.kind, r.address, r.lat, r.lng);
+    });
+    await query(
+      `INSERT INTO places (osm_type, osm_id, name, name_search, kind, address, lat, lng, updated_at) VALUES ${vals.join(',')}
+       ON CONFLICT (osm_type, osm_id) DO UPDATE SET name = EXCLUDED.name, name_search = EXCLUDED.name_search, kind = EXCLUDED.kind,
+         address = EXCLUDED.address, lat = EXCLUDED.lat, lng = EXCLUDED.lng, updated_at = now()`, params);
+  }
+}
+
 async function doSync(reason) {
   const radius = config.placesRadiusKm;
-  const { rows: [run] } = await query('INSERT INTO place_syncs (radius_km) VALUES ($1) RETURNING id, started_at', [radius]);
-  console.log(`[places] downloading every named OpenStreetMap place within ${radius} km of Yellapur (${reason})…`);
+  // Carry on a download that failed part-way in the last 6 hours; otherwise start fresh.
+  if (!progress || Date.now() - progress.startedAt > 6 * 3600_000 || reason === 'weekly') {
+    progress = { startedAt: new Date(), done: new Set(), source: '' };
+  }
+  const { rows: [run] } = await query('INSERT INTO place_syncs (radius_km) VALUES ($1) RETURNING id', [radius]);
+  const list = tiles(radius, config.placesTiles);
+  console.log(`[places] downloading every named OpenStreetMap place within ${radius} km of Yellapur (${reason})` +
+    (progress.done.size ? `, carrying on: ${progress.done.size}/${list.length} tiles already saved` : '') + '…');
   try {
-    const found = new Map();
-    let source = '';
-    const list = tiles(radius, config.placesTiles);
     for (let i = 0; i < list.length; i++) {
+      if (progress.done.has(i)) continue;
       const bb = list[i];
       const ql = `[out:json][timeout:110];(node["name"](${bb});way["name"](${bb});relation["name"]["type"!~"^(route|route_master|network|superroute)$"](${bb}););out center tags;`;
       const { json, source: src } = await overpass(ql);
-      source = new URL(src).host;
+      progress.source = new URL(src).host;
+      const rows = [];
       for (const el of json.elements || []) {
         const t = el.tags || {};
         const lat = el.lat ?? el.center?.lat, lng = el.lon ?? el.center?.lon;
         if (!t.name || lat == null || lng == null) continue;
         if (haversineKm(config.center, { lat, lng }) > radius) continue;
-        found.set(`${el.type[0]}${el.id}`, { el, t, lat, lng });
+        rows.push(toRow(el, t, lat, lng));
       }
-      console.log(`[places]   tile ${i + 1}/${list.length}: ${found.size} so far (${source})`);
+      await saveRows(rows); // searchable straight away, even if a later tile fails
+      progress.done.add(i);
+      const { rows: [c] } = await query('SELECT count(*)::int AS n FROM places WHERE updated_at >= $1', [progress.startedAt]);
+      console.log(`[places]   tile ${i + 1}/${list.length}: ${c.n} so far (${progress.source})`);
       if (i < list.length - 1) await sleep(1500); // be gentle with the public servers
     }
 
-    const rows = [...found.values()].map(({ el, t, lat, lng }) => {
-      const names = [t.name, t['name:en'], t['name:kn'], t.alt_name, t.old_name, t.short_name].filter(Boolean);
-      const where = [t['addr:street'], t['addr:place'] || t['addr:village'], t['addr:city'] || t['is_in']].filter(Boolean);
-      return {
-        osm_type: el.type[0], osm_id: el.id, name: t['name:en'] && /[^\x00-\x7f]/.test(t.name) ? `${t['name:en']} (${t.name})` : t.name,
-        name_search: [...new Set(names.map((n) => n.toLowerCase()))].join(' | '),
-        kind: kindOf(t), address: where.join(', '), lat: round(lat, 7), lng: round(lng, 7),
-      };
-    });
-    if (rows.length === 0) throw new Error('Overpass returned no places');
-
-    await tx(async (db) => {
-      for (let i = 0; i < rows.length; i += 500) {
-        const chunk = rows.slice(i, i + 500);
-        const vals = [];
-        const params = [];
-        chunk.forEach((r, k) => {
-          const b = k * 8;
-          vals.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},now())`);
-          params.push(r.osm_type, r.osm_id, r.name, r.name_search, r.kind, r.address, r.lat, r.lng);
-        });
-        await db.query(
-          `INSERT INTO places (osm_type, osm_id, name, name_search, kind, address, lat, lng, updated_at) VALUES ${vals.join(',')}
-           ON CONFLICT (osm_type, osm_id) DO UPDATE SET name = EXCLUDED.name, name_search = EXCLUDED.name_search, kind = EXCLUDED.kind,
-             address = EXCLUDED.address, lat = EXCLUDED.lat, lng = EXCLUDED.lng, updated_at = now()`, params);
-      }
-      // Places deleted from OSM since the last run.
-      await db.query('DELETE FROM places WHERE updated_at < $1', [run.started_at]);
-    });
-
-    const byKind = {};
-    for (const r of rows) byKind[group(r.kind)] = (byKind[group(r.kind)] || 0) + 1;
+    // Every tile is in: drop places that have disappeared from OpenStreetMap, and count by type.
+    await query('DELETE FROM places WHERE updated_at < $1', [progress.startedAt]);
+    const { rows: kinds } = await query("SELECT split_part(kind, '=', 1) AS g, count(*)::int AS n FROM places GROUP BY 1");
+    const byKind = Object.fromEntries(kinds.map((k) => [k.g, k.n]));
+    const total = kinds.reduce((a, k) => a + k.n, 0);
+    if (total === 0) throw new Error('Overpass returned no places');
     await query('UPDATE place_syncs SET finished_at = now(), ok = true, total = $2, by_kind = $3, source = $4 WHERE id = $1',
-      [run.id, rows.length, JSON.stringify(byKind), source]);
+      [run.id, total, JSON.stringify(byKind), progress.source]);
     const top = Object.entries(byKind).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ');
-    console.log(`[places] ✔ ${rows.length} named places within ${radius} km of Yellapur saved. By type: ${top}`);
+    console.log(`[places] ✔ ${total} named places within ${radius} km of Yellapur saved. By type: ${top}`);
+    progress = null;
     retryDelay = 5 * 60_000;
-    return { ok: true, total: rows.length, byKind };
+    return { ok: true, total, byKind };
   } catch (e) {
     await query('UPDATE place_syncs SET finished_at = now(), ok = false, error = $2 WHERE id = $1', [run.id, String(e.message).slice(0, 500)]);
-    console.warn(`[places] ✖ download failed: ${e.message}. Trying again in ${Math.round(retryDelay / 60000)} min.`);
+    console.warn(`[places] ✖ tile failed (${progress.done.size}/${list.length} saved): ${e.message}. Trying the rest again in ${Math.round(retryDelay / 60000)} min.`);
     clearTimeout(retryTimer);
     retryTimer = setTimeout(() => syncPlaces({ reason: 'retry' }).catch(() => {}), retryDelay);
     retryTimer.unref?.();
