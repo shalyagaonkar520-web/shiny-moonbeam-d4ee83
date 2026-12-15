@@ -86,6 +86,9 @@ The browser test needs Playwright with Chromium (`npx playwright install chromiu
 | `TILE_URL` | heavy use | a tile provider (the default OSM server is for light use only) |
 | `TEST_MODE` | | `true` = TEST MODE badge; Telegram messages are printed if no bot is set |
 | `SEARCH_TIMEOUT_SEC`, `OTP_TTL_MIN`, `OTP_MAX_ATTEMPTS` | | ride rules (defaults in `.env.example`) |
+| `PLACES_RADIUS_KM`, `PLACES_TILES`, `PLACES_AUTO_SYNC`, `OVERPASS_URLS` | | the local place copy: every named OpenStreetMap place within 25 km of Yellapur, downloaded in 3×3 tiles from the listed Overpass servers (tried in order, retried until one answers), refreshed weekly. Count and refresh button in **Admin → Service area** |
+| `PHOTON_URL` | | OpenStreetMap search made for typing (komoot's public server by default; fair use only) |
+| `GPS_MAX_ACCURACY_M`, `GPS_MIN_STEP_M`, `GPS_MAX_KMH` | | distance counting during a ride: fixes worse than 50 m are ignored, moves under 15 m are drift, faster than 130 km/h is a GPS jump |
 | `GEO_RATE_PER_MIN`, `BOOK_RATE_PER_10MIN` | | per-address limits on quotes/place search (60) and new bookings (8) |
 | — | | **Admin → Ride rules**: "OTP only near the customer" and "Complete ride only near the destination", each on/off with a distance in metres (both on, 500 m, by default). `PICKUP_RADIUS_M` is no longer used. |
 | `SERVICE_RADIUS_KM`, `MAX_TRIP_KM` | | only the starting values; the service area and longest trip are set in **Admin → Service area** (default: all over India, trips up to 40 km) |
@@ -155,6 +158,8 @@ All JSON. Staff and customer identity are cookies set by the server.
 | POST | `/api/driver/bookings/:id/accept` `reject` `start` `verify-otp {otp}` `complete` `cancel` | driver | ride actions |
 | GET | `/api/admin/stats` | admin | dashboard numbers |
 | GET/PUT | `/api/admin/fare` | admin | fare settings |
+| GET | `/api/admin/places` | admin | how many places are saved for search, by type, and the last download |
+| POST | `/api/admin/places/sync` | admin | download the place list again now |
 | GET/PUT | `/api/admin/ride-rules` | admin | location checks for the pickup OTP and for completing a ride (on/off + metres) |
 | GET/PUT | `/api/admin/service-area` | admin | where bookings are allowed: `india`, or `radius` km around Yellapur; plus the longest trip |
 | GET | `/api/admin/bookings?filter=all\|active\|completed\|cancelled` | admin | bookings |

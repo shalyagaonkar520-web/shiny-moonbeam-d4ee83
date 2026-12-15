@@ -10,6 +10,7 @@ import { emitAll } from '../realtime.js';
 import { config } from '../config.js';
 import { serviceArea, saveArea, publicArea } from '../area.js';
 import { rideRules, saveRules } from '../rules.js';
+import { placeStats, syncPlaces } from '../places.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireReady('admin'));
@@ -76,6 +77,15 @@ adminRouter.put('/service-area', wrap(async (req, res) => {
   await audit(req, 'service_area.update', 'service_area_settings', area.id, b.data);
   emitAll('area:update', publicArea());
   res.json({ area });
+}));
+
+// ---- map places (local OpenStreetMap copy) ---------------------------------------
+adminRouter.get('/places', wrap(async (_req, res) => res.json(await placeStats())));
+adminRouter.post('/places/sync', wrap(async (req, res) => {
+  const stats = await placeStats();
+  if (!stats.running) syncPlaces({ reason: `admin ${req.user.email}` }).catch(() => {});
+  await audit(req, 'places.sync', 'places', null, {});
+  res.status(202).json({ started: true });
 }));
 
 // ---- ride rules (location checks) ----------------------------------------------

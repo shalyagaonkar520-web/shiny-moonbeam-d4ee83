@@ -67,6 +67,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   // ---- GPS: while online, send position every few seconds (or when moved) ----
   const online = !!st?.driver.is_online;
   const lastSent = useRef<{ p: LatLng; t: number } | null>(null);
+  const [travelled, setTravelled] = useState<number | null>(null);
   useEffect(() => {
     if (!online && !st?.active) return;
     if (!navigator.geolocation) { setGeoErr('This phone has no location. Live tracking will not work.'); return; }
@@ -78,7 +79,9 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
         const l = lastSent.current;
         if (!l || Date.now() - l.t > 5000 || kmBetween(l.p, p) > 0.02) {
           lastSent.current = { p, t: Date.now() };
-          api('/driver/location', { body: p }).catch(() => {});
+          api<{ travelled_km?: number }>('/driver/location', { body: { ...p, accuracy: Math.round(pos.coords.accuracy || 0) } })
+            .then((r) => { if (typeof r.travelled_km === 'number') setTravelled(r.travelled_km); })
+            .catch(() => {});
         }
       },
       (e) => setGeoErr(e.code === e.PERMISSION_DENIED ? 'Location permission denied. Allow location so customers can track you.' : 'Waiting for GPS…'),
@@ -168,12 +171,13 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
             <p className="text-sm text-gray-500">#{rideDone.code}</p>
             <p className="text-3xl font-black">{rupees(rideDone.final_fare)}</p>
             <p className="text-sm text-gray-500">Collect this amount in cash or UPI.{rideDone.waiting_charge > 0 ? ` Includes ${rupees(rideDone.waiting_charge)} waiting charge.` : ''}</p>
+            {rideDone.actual_distance_km != null && <p className="text-sm">Distance driven: <b>{rideDone.actual_distance_km.toFixed(2)} km</b> <span className="text-gray-500">(planned {rideDone.distance_km} km)</span></p>}
             <Button kind="dark" onClick={() => setRideDone(null)}>READY FOR NEXT RIDE</Button>
           </Card>
         )}
 
         {st.active ? (
-          <ActiveRide b={st.active} me={me} cfg={cfg} busy={busy} act={act} />
+          <ActiveRide b={st.active} me={me} cfg={cfg} busy={busy} act={act} travelled={travelled ?? st.active.travelled_km ?? 0} />
         ) : (
           <>
             {top && (
@@ -245,7 +249,7 @@ function Countdown({ until }: { until: string | null }) {
   return <span className="text-sm font-black tabular-nums bg-ink text-white rounded-full px-2 py-0.5">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
-function ActiveRide({ b, me, cfg, busy, act }: { b: Booking; me: LatLng | null; cfg: { center: LatLng; tileUrl: string } | null; busy: boolean; act: (path: string, body?: object) => Promise<Booking | null> }) {
+function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatLng | null; cfg: { center: LatLng; tileUrl: string } | null; busy: boolean; act: (path: string, body?: object) => Promise<Booking | null>; travelled: number }) {
   const [otp, setOtp] = useState('');
   const [line, setLine] = useState<[number, number][] | null>(null);
   const toPickup = ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
@@ -315,6 +319,13 @@ function ActiveRide({ b, me, cfg, busy, act }: { b: Booking; me: LatLng | null; 
           </form>
         )}
 
+        {b.status === 'RIDE_IN_PROGRESS' && (
+          <div className="rounded-2xl bg-ink text-white py-3 text-center" aria-live="polite">
+            <p className="text-[11px] font-bold text-white/70">DISTANCE DRIVEN SO FAR</p>
+            <p className="text-3xl font-black tabular-nums">{travelled.toFixed(2)} km</p>
+            <p className="text-[11px] text-white/60">Counted from GPS since pickup · planned {b.distance_km} km</p>
+          </div>
+        )}
         {b.status === 'RIDE_IN_PROGRESS' && <Button kind="danger" disabled={busy} onClick={() => { if (window.confirm('Complete this ride?')) act(`/driver/bookings/${b.id}/complete`); }}>COMPLETE RIDE</Button>}
 
         {toPickup && (

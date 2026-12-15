@@ -3,6 +3,7 @@ import { config } from './config.js';
 import { initPool, migrate, getPool } from './db.js';
 import { loadArea } from './area.js';
 import { loadRules } from './rules.js';
+import { ensurePlaces, stopPlaceSync } from './places.js';
 import { seedBootstrap } from './seed.js';
 import { createApp } from './app.js';
 import { initRealtime } from './realtime.js';
@@ -23,6 +24,7 @@ export async function start({ port = config.port, databaseUrl = config.databaseU
   if (ran.length) console.log('[db] migrations applied:', ran.join(', '));
   await loadArea();
   await loadRules();
+  ensurePlaces().catch((e) => console.warn('[places] could not check the place list:', e.message));
   const made = await seedBootstrap();
   if (made.length) console.log(`[seed] created ${made.join(' and ')} account(s); password must be changed at first login`);
 
@@ -45,6 +47,7 @@ export async function start({ port = config.port, databaseUrl = config.databaseU
     port: actual, server,
     stop: async () => {
       stopJobs();
+      stopPlaceSync();
       await new Promise((r) => { server.close(r); server.closeAllConnections?.(); });
       await getPool().end();
       if (devDb) await devDb.stop();

@@ -1,5 +1,5 @@
 export type LatLng = { lat: number; lng: number };
-export type Place = LatLng & { name?: string; address: string; kind?: string };
+export type Place = LatLng & { name?: string; address: string; kind?: string; distance_km?: number };
 
 export type Status =
   | 'BOOKING_CREATED' | 'DRIVER_SEARCHING' | 'DRIVER_ACCEPTED' | 'DRIVER_ARRIVING'
@@ -21,6 +21,7 @@ export type Booking = {
   customer?: { name: string; phone: string };
   otp_attempts_left?: number;
   actual_distance_km?: number | null;
+  travelled_km?: number;
 };
 
 export const LIVE: Status[] = ['DRIVER_SEARCHING', 'DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'PICKUP_OTP_VERIFIED', 'RIDE_IN_PROGRESS'];

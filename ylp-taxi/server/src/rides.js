@@ -55,6 +55,8 @@ const common = (b) => ({
   expires_at: b.expires_at, created_at: b.created_at, accepted_at: b.accepted_at, arrived_at: b.arrived_at,
   picked_up_at: b.picked_up_at, completed_at: b.completed_at, cancelled_at: b.cancelled_at,
   cancelled_by: b.cancelled_by, cancel_reason: b.cancel_reason,
+  travelled_km: b.travelled_km != null ? Number(b.travelled_km) : 0,
+  actual_distance_km: b.actual_distance_km != null ? Number(b.actual_distance_km) : null,
 });
 
 export function customerView(b) {
@@ -98,7 +100,6 @@ export const adminView = (b) => ({
   ...common(b),
   customer: { name: b.customer_name, phone: b.customer_phone },
   driver: b.driver_id ? { id: b.driver_id, name: b.driver_name, phone: b.driver_phone, vehicle: { type: b.v_type, model: b.v_model, plate: b.v_plate }, location: b.last_lat != null ? { lat: b.last_lat, lng: b.last_lng } : null } : null,
-  actual_distance_km: b.actual_distance_km,
 });
 
 // ---- tell everyone who needs to know -------------------------------------------
@@ -256,6 +257,9 @@ export async function verifyPickupOtp(driver, bookingId, code) {
     const actor = { type: 'driver', id: driver.id };
     await move(db, bookingId, 'DRIVER_ARRIVING', 'PICKUP_OTP_VERIFIED', actor, 'OTP verified');
     await move(db, bookingId, 'PICKUP_OTP_VERIFIED', 'RIDE_IN_PROGRESS', actor, null, { picked_up_at: new Date() });
+    // The distance count starts where the driver is now.
+    await db.query(`UPDATE bookings b SET travelled_km = 0, track_lat = d.last_lat, track_lng = d.last_lng, track_at = now()
+                      FROM drivers d WHERE b.id = $1 AND d.id = $2`, [bookingId, driver.id]);
     return { ok: true };
   });
   if (outcome.error) throw outcome.error;
@@ -285,12 +289,11 @@ export async function completeRide(driver, bookingId) {
     const settings = (await db.query('SELECT * FROM fare_settings WHERE id = $1', [b.fare_settings_id])).rows[0];
     const now = new Date();
     const waiting = calcWaiting(settings, b.arrived_at, b.picked_up_at);
-    const pts = (await db.query('SELECT lat, lng FROM ride_locations WHERE booking_id = $1 AND recorded_at >= $2 ORDER BY recorded_at, id', [bookingId, b.picked_up_at])).rows;
-    let km = 0;
-    for (let i = 1; i < pts.length; i++) km += haversineKm(pts[i - 1], pts[i]);
+    const counted = (await db.query('SELECT count(*)::int AS n FROM ride_locations WHERE booking_id = $1 AND counted', [bookingId])).rows[0].n;
+    const km = Number(b.travelled_km || 0);
     await move(db, bookingId, 'RIDE_IN_PROGRESS', 'COMPLETED', { type: 'driver', id: driver.id }, null, {
       completed_at: now, waiting_charge: waiting, final_fare: Math.round(b.fare + waiting),
-      actual_distance_km: pts.length > 1 ? round(km) : null,
+      actual_distance_km: counted > 0 ? round(km, 2) : null,
     });
     return { ok: true };
   });
@@ -349,7 +352,7 @@ export async function expireStale() {
 
 // ---- live location --------------------------------------------------------------------
 const ETA_KMH = 25;
-export async function recordDriverLocation(driver, lat, lng) {
+export async function recordDriverLocation(driver, lat, lng, accuracyM = null) {
   await query('UPDATE drivers SET last_lat = $2, last_lng = $3, last_seen_at = now(), updated_at = now() WHERE id = $1', [driver.id, lat, lng]);
   const { rows } = await query(
     `SELECT id, customer_id, status, pickup_lat, pickup_lng, drop_lat, drop_lng, arrived_at FROM bookings
@@ -357,7 +360,11 @@ export async function recordDriverLocation(driver, lat, lng) {
   const b = rows[0];
   let target = null;
   if (b) {
-    await query('INSERT INTO ride_locations (booking_id, driver_id, lat, lng) VALUES ($1,$2,$3,$4)', [b.id, driver.id, lat, lng]);
+    let counted = false;
+    let travelled = null;
+    if (b.status === 'RIDE_IN_PROGRESS') ({ counted, travelled } = await countDistance(b.id, lat, lng, accuracyM));
+    await query('INSERT INTO ride_locations (booking_id, driver_id, lat, lng, accuracy_m, counted) VALUES ($1,$2,$3,$4,$5,$6)', [b.id, driver.id, lat, lng, accuracyM, counted]);
+    if (travelled != null) b.travelled_km = travelled;
     const toPickup = ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
     target = toPickup ? { lat: b.pickup_lat, lng: b.pickup_lng } : { lat: b.drop_lat, lng: b.drop_lng };
     const km = round(haversineKm({ lat, lng }, target) * 1.3);
@@ -367,12 +374,39 @@ export async function recordDriverLocation(driver, lat, lng) {
       await query('UPDATE bookings SET arrived_at = now() WHERE id = $1 AND arrived_at IS NULL', [b.id]);
       emitTo(`customer:${b.customer_id}`, 'booking:arrived', { id: b.id });
     }
-    const payload = { id: b.id, lat, lng, to: toPickup ? 'pickup' : 'drop', distance_km: km, eta_min: eta, at: new Date().toISOString() };
+    const payload = { id: b.id, lat, lng, to: toPickup ? 'pickup' : 'drop', distance_km: km, eta_min: eta, at: new Date().toISOString(),
+      ...(b.status === 'RIDE_IN_PROGRESS' ? { travelled_km: b.travelled_km != null ? round(Number(b.travelled_km), 3) : 0 } : {}) };
     emitTo(`customer:${b.customer_id}`, 'driver:location', payload);
     emitTo(`driver:${driver.id}`, 'driver:location', payload);
   }
   emitTo('admins', 'driver:location', { driver_id: driver.id, lat, lng, booking_id: b?.id ?? null });
-  return b ? { booking_id: b.id } : {};
+  return b ? { booking_id: b.id, ...(b.status === 'RIDE_IN_PROGRESS' ? { travelled_km: round(Number(b.travelled_km || 0), 3) } : {}) } : {};
+}
+
+/**
+ * Add the step from the last counted GPS point to this one, if it is real driving:
+ *  - fixes worse than GPS_MAX_ACCURACY_M are ignored (not trusted),
+ *  - steps shorter than GPS_MIN_STEP_M are GPS drift (a parked car "moves" a few metres),
+ *  - steps faster than GPS_MAX_KMH within 30 s are GPS jumps.
+ * The step is measured as a straight line between fixes sent every few seconds, so on a road it is
+ * within about 1-3% of the true distance; long gaps without signal are counted as a straight line (less).
+ */
+async function countDistance(bookingId, lat, lng, accuracyM) {
+  const { rows: [t] } = await query('SELECT track_lat, track_lng, track_at, travelled_km FROM bookings WHERE id = $1', [bookingId]);
+  const travelled = Number(t?.travelled_km || 0);
+  if (accuracyM != null && accuracyM > config.gpsMaxAccuracyM) return { counted: false, travelled };
+  if (t?.track_lat == null) {
+    await query('UPDATE bookings SET track_lat = $2, track_lng = $3, track_at = now() WHERE id = $1', [bookingId, lat, lng]);
+    return { counted: false, travelled };
+  }
+  const m = haversineKm({ lat: t.track_lat, lng: t.track_lng }, { lat, lng }) * 1000;
+  if (m < config.gpsMinStepM) return { counted: false, travelled };
+  const sec = Math.max(1, (Date.now() - new Date(t.track_at)) / 1000);
+  if (sec < 30 && (m / sec) * 3.6 > config.gpsMaxKmh) return { counted: false, travelled };
+  const { rows: [u] } = await query(
+    `UPDATE bookings SET travelled_km = travelled_km + $2, track_lat = $3, track_lng = $4, track_at = now()
+      WHERE id = $1 AND status = 'RIDE_IN_PROGRESS' RETURNING travelled_km`, [bookingId, m / 1000, lat, lng]);
+  return { counted: !!u, travelled: u ? Number(u.travelled_km) : travelled };
 }
 
 export const openRequestsFor = async (driverId) => {

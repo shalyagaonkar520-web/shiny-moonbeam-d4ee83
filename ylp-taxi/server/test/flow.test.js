@@ -7,6 +7,9 @@ process.env.TEST_MODE = 'true';
 process.env.JWT_SECRET = 'test-secret-test-secret-test-secret-123';
 process.env.ROUTING_URL = 'http://127.0.0.1:9';      // unreachable: forces the labelled straight-line estimate
 process.env.NOMINATIM_URL = 'http://127.0.0.1:9';
+process.env.PHOTON_URL = 'http://127.0.0.1:9';          // unreachable: search uses the local place copy only
+process.env.PLACES_AUTO_SYNC = 'false';
+process.env.GPS_MAX_KMH = '20000';                     // the test drives in fast-forward; real jumps are still far faster                 // no OpenStreetMap download in tests
 process.env.PICKUP_RADIUS_M = '500';
 process.env.SEARCH_TIMEOUT_SEC = '180';
 process.env.OTP_MAX_ATTEMPTS = '3';
@@ -366,6 +369,87 @@ test('service area: all India by default; the admin can limit it to a radius aro
   // Back to all India for the other tests.
   assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40 })).status, 200);
   assert.ok((await query("SELECT 1 FROM audit_logs WHERE action = 'service_area.update'")).rows.length >= 1);
+});
+
+test('places: every saved place is searchable, nearest and best match first; any typed place can be booked', async () => {
+  // A small stand-in for the OpenStreetMap download.
+  const rows = [
+    ['n', 1, 'Yellapur Bus Stand', 'yellapur bus stand', 'amenity=bus_station', 14.9668, 74.7096],
+    ['n', 2, 'Bus Stop Kirwatti', 'bus stop kirwatti', 'highway=bus_stop', 15.0300, 74.7600],
+    ['n', 3, 'Government Hospital', 'government hospital | ಸರ್ಕಾರಿ ಆಸ್ಪತ್ರೆ', 'amenity=hospital', 14.9640, 74.7130],
+    ['n', 4, 'Sri Gramadevi Temple', 'sri gramadevi temple', 'amenity=place_of_worship', 14.9700, 74.7150],
+    ['n', 5, 'Bisgod', 'bisgod', 'place=village', 14.8990, 74.6560],
+  ];
+  for (const r of rows) await query('INSERT INTO places (osm_type, osm_id, name, name_search, kind, lat, lng) VALUES ($1,$2,$3,$4,$5,$6,$7)', r);
+  await query("INSERT INTO place_syncs (radius_km, ok, total, by_kind, finished_at) VALUES (25, true, 5, '{\"amenity\":3,\"highway\":1,\"place\":1}', now())");
+
+  const pub = new Client(base);
+  let r = await pub.get('/api/places/search?q=bus&lat=14.9651&lng=74.7105');
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.places.map((p) => p.name), ['Yellapur Bus Stand', 'Bus Stop Kirwatti'], 'a word starting with what was typed counts as a match; then nearest');
+  assert.ok(r.body.places[0].distance_km < 1);
+  r = await pub.get('/api/places/search?q=' + encodeURIComponent('ಆಸ್ಪತ್ರೆ'));
+  assert.equal(r.body.places[0]?.name, 'Government Hospital', 'Kannada names are searched too');
+  r = await pub.get('/api/places/search?q=temple gram');
+  assert.equal(r.body.places[0]?.name, 'Sri Gramadevi Temple', 'every word typed must match');
+  r = await pub.get('/api/places/all?lat=14.9651&lng=74.7105');
+  assert.equal(r.body.total, 5);
+  assert.equal(r.body.places[0].name, 'Yellapur Bus Stand', 'nearest first (210 m, then the hospital at 295 m)');
+  assert.equal(r.body.places[1].name, 'Government Hospital');
+
+  const admin = new Client(base);
+  assert.equal((await admin.post('/api/auth/login', { email: 'admin@test.local', password: 'Admin2024x' })).status, 200);
+  const st = await admin.get('/api/admin/places');
+  assert.equal(st.body.total, 5);
+  assert.equal(st.body.last_ok.total, 5);
+
+  // A place that is on no map: the customer types a name and drops a pin.
+  const cust = await newCustomer('Manual', '9000000012');
+  const own = { lat: 14.9750, lng: 74.7200, address: 'Hegde House, near Sri Gramadevi Temple' };
+  const bk = await cust.post('/api/customer/bookings', { pickup: PICK, drop: own });
+  assert.equal(bk.status, 201, JSON.stringify(bk.body));
+  assert.equal(bk.body.booking.drop.address, own.address);
+  await cust.post(`/api/customer/bookings/${bk.body.booking.id}/cancel`, {});
+});
+
+test('distance: added up from GPS while riding; drift, bad fixes and jumps are ignored', async () => {
+  const { c: driver } = await staff('driver@test.local', 'Driver2024x');
+  await driver.post('/api/driver/online', { online: true });
+  await driver.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 8 });
+  const cust = await newCustomer('Meter', '9000000013');
+  const bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/start`);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 200);
+
+  // Drive north in 0.001° steps (~110.6 m each), with noise mixed in.
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let lat = PICK.lat;
+  const send = async (la, ln, acc = 8) => (await driver.post('/api/driver/location', { lat: la, lng: ln, accuracy: acc })).body;
+  let res;
+  for (let i = 0; i < 10; i++) {
+    lat += 0.001;
+    res = await send(lat, PICK.lng);
+    await send(lat + 0.00005, PICK.lng + 0.00003);       // ~6 m of drift: not driving
+    await send(lat + 0.01, PICK.lng, 300);               // a fix with ±300 m accuracy: not trusted
+    await sleep(120);
+  }
+  await send(lat + 0.05, PICK.lng);                      // 5.5 km in a moment: a GPS jump
+  res = await send(lat, PICK.lng);                       // back where we really are: no step
+  const expected = 10 * 0.1106;                          // ~1.106 km really driven
+  assert.ok(Math.abs(res.travelled_km - expected) < 0.02, `travelled ${res.travelled_km} km, expected ~${expected}`);
+
+  // The customer sees the running total too.
+  const view = (await cust.get(`/api/customer/bookings/${bk.id}`)).body.booking;
+  assert.ok(Math.abs(view.travelled_km - expected) < 0.02);
+
+  await query('UPDATE ride_rules_settings SET complete_near_required = false');
+  const { loadRules } = await import('../src/rules.js'); await loadRules();
+  const done = await driver.post(`/api/driver/bookings/${bk.id}/complete`);
+  assert.equal(done.status, 200);
+  assert.ok(Math.abs(done.body.booking.actual_distance_km - expected) < 0.02, 'final distance recorded');
+  await query('UPDATE ride_rules_settings SET complete_near_required = true'); await loadRules();
+  driver.close(); cust.close();
 });
 
 test('input is validated', async () => {

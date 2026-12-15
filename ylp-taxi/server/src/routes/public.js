@@ -8,6 +8,7 @@ import { currentFareSettings } from '../fare.js';
 import { searchPlaces, reverseGeocode, townPlaces, townInfo, inServiceArea } from '../geo.js';
 import { quote } from '../rides.js';
 import { publicArea } from '../area.js';
+import { nearbyPlaces, placeStats, syncPlaces } from '../places.js';
 
 export const publicRouter = express.Router();
 
@@ -28,7 +29,8 @@ publicRouter.get('/config', wrap(async (_req, res) => {
 
 publicRouter.get('/places/search', geoLimit, wrap(async (req, res) => {
   const q = String(req.query.q || '');
-  try { res.json({ places: await searchPlaces(q) }); }
+  const near = point.safeParse({ lat: Number(req.query.lat), lng: Number(req.query.lng) });
+  try { res.json({ places: await searchPlaces(q, near.success ? near.data : config.center) }); }
   catch (e) { res.json({ places: [], warning: 'Place search is busy. Pick the spot on the map instead.' }); }
 }));
 
@@ -39,7 +41,15 @@ publicRouter.get('/places/reverse', geoLimit, wrap(async (req, res) => {
 }));
 
 // Every named place OpenStreetMap has inside the Yellapur boundary.
-publicRouter.get('/places/all', rateLimit({ windowMs: 60_000, limit: 10 }), wrap(async (_req, res) => {
+publicRouter.get('/places/all', rateLimit({ windowMs: 60_000, limit: 10 }), wrap(async (req, res) => {
+  // The local copy of every named OpenStreetMap place (nearest first). Until it is downloaded, the old town list.
+  const stats = await placeStats();
+  if (stats.total > 0) {
+    const near = point.safeParse({ lat: Number(req.query.lat), lng: Number(req.query.lng) });
+    const places = await nearbyPlaces(near.success ? near.data : config.center, 400);
+    return res.json({ places, total: stats.total, radius_km: stats.radius_km, source: 'OpenStreetMap' });
+  }
+  if (!stats.running && config.placesAutoSync) syncPlaces({ reason: 'first request' }).catch(() => {});
   try {
     const [places, town] = await Promise.all([townPlaces(), townInfo()]);
     res.json({ places, source: 'OpenStreetMap (Overpass)', town: town.name });

@@ -13,13 +13,26 @@ fs.mkdirSync(shots, { recursive: true });
 
 Object.assign(process.env, {
   NODE_ENV: 'test', TEST_MODE: 'true', JWT_SECRET: 'e2e-secret-e2e-secret-e2e-secret-123',
-  ROUTING_URL: 'http://127.0.0.1:9', NOMINATIM_URL: 'http://127.0.0.1:9', OVERPASS_URL: 'http://127.0.0.1:9',
+  ROUTING_URL: 'http://127.0.0.1:9', NOMINATIM_URL: 'http://127.0.0.1:9', PHOTON_URL: 'http://127.0.0.1:9', OVERPASS_URL: 'http://127.0.0.1:9',
   BOOTSTRAP_ADMIN_EMAIL: 'admin@e2e.local', BOOTSTRAP_ADMIN_PASSWORD: 'AdminBoot1',
   BOOTSTRAP_DRIVER_EMAIL: 'driver@e2e.local', BOOTSTRAP_DRIVER_PASSWORD: 'DriverBoot1',
 });
 delete process.env.DATABASE_URL;
+process.env.PLACES_AUTO_SYNC = "false"; // no OpenStreetMap download during the test
+process.env.GPS_MAX_KMH = "5000";       // the test moves the driver in fast-forward
 
 const { startDevDb } = await import('../server/src/devdb.js');
+
+async function waitText(page, test, timeout = 10000) {
+  const end = Date.now() + timeout;
+  let text = '';
+  while (Date.now() < end) {
+    text = await page.locator('body').innerText();
+    if (test(text)) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('timed out waiting for page text; last text: ' + text.slice(0, 200));
+}
 const { start } = await import('../server/src/index.js');
 const { query } = await import('../server/src/db.js');
 const { chromium } = await import('playwright');
@@ -82,7 +95,7 @@ try {
 
   // 2. Detect location
   await c.getByRole('button', { name: 'Detect My Location' }).click();
-  await c.waitForFunction(() => !document.body.innerText.includes('Detect location or choose pickup') && !document.body.innerText.includes('Finding your address'));
+  await waitText(c, (t) => !t.includes('Detect location or choose pickup') && !t.includes('Finding your address'));
   step(2, 'Customer detects location (pickup filled in)');
 
   // 3. Destination: open "Where to?", choose on map, move the map, confirm
@@ -134,7 +147,7 @@ try {
   // 9. Tracking
   await d.getByRole('button', { name: 'START TO PICKUP' }).click();
   await driver.ctx.setGeolocation({ latitude: 14.9630, longitude: 74.7060 });
-  await c.waitForFunction(() => /DRIVER DISTANCE\s*[\d.]+ km/.test(document.body.innerText), null, { timeout: 15000 });
+  await waitText(c, (t) => /DRIVER DISTANCE\s*[\d.]+ km/.test(t), 15000);
   await shot(c, '04-customer-tracking');
   step(9, 'Customer tracks the driver live (distance + ETA update)');
 

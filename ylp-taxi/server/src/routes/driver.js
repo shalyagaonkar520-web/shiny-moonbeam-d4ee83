@@ -46,11 +46,11 @@ driverRouter.post('/online', wrap(async (req, res) => {
   res.json({ online: b.data.online, requests: b.data.online ? await openRequestsFor(req.user.driver_id) : [] });
 }));
 
-const loc = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+const loc = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().min(0).max(100000).optional() });
 driverRouter.post('/location', rateLimit({ windowMs: 60_000, limit: 120 }), wrap(async (req, res) => {
   const b = loc.safeParse(req.body);
   if (!b.success) throw new HttpError(400, 'Bad location.');
-  res.json(await recordDriverLocation(me(req), b.data.lat, b.data.lng));
+  res.json(await recordDriverLocation(me(req), b.data.lat, b.data.lng, b.data.accuracy ?? null));
 }));
 
 const act = (fn) => wrap(async (req, res) => {

@@ -6,14 +6,20 @@ import { Button } from '../common/ui';
 type Props = {
   mode: 'pickup' | 'drop';
   center: LatLng;
+  /** Results nearest this point first (the customer's pickup or location). */
+  near?: LatLng;
   tileUrl?: string;
   onPick: (p: Place) => void;
   onClose: () => void;
 };
 
-// Loaded once per page: every named place OpenStreetMap has inside Yellapur.
-let allPlaces: Promise<{ places: Place[]; warning?: string }> | null = null;
-const loadAll = () => (allPlaces ??= api<{ places: Place[]; warning?: string }>('/places/all').catch(() => ({ places: [], warning: 'Could not load places.' })));
+// Loaded once per page: the nearest of every named OpenStreetMap place around Yellapur.
+type AllPlaces = { places: Place[]; total?: number; radius_km?: number; warning?: string };
+let allPlaces: Promise<AllPlaces> | null = null;
+const loadAll = (near: LatLng) => (allPlaces ??= api<AllPlaces>(`/places/all?lat=${near.lat}&lng=${near.lng}`)
+  .then((r) => { if (!r.total) allPlaces = null; return r; }) // not downloaded yet: ask again next time
+  .catch((): AllPlaces => { allPlaces = null; return { places: [], warning: 'Could not load places.' }; }));
+const km = (d?: number) => (d == null ? '' : d < 1 ? `${Math.round(d * 1000)} m` : `${d < 10 ? d.toFixed(1) : Math.round(d)} km`);
 
 const KIND_ICON: [RegExp, string][] = [
   [/bus_station|bus_stop|public_transport/, '🚌'], [/hospital|clinic|doctors|pharmacy|healthcare/, '🏥'],
@@ -24,11 +30,14 @@ const KIND_ICON: [RegExp, string][] = [
 ];
 const kindIcon = (k?: string) => KIND_ICON.find(([r]) => r.test(k || ''))?.[1] || '📍';
 
-export default function PlacePicker({ mode, center, tileUrl, onPick, onClose }: Props) {
+export default function PlacePicker({ mode, center, near = center, tileUrl, onPick, onClose }: Props) {
   const [q, setQ] = useState('');
   const [local, setLocal] = useState<Place[]>([]);
   const [localWarn, setLocalWarn] = useState<string | undefined>();
   const [loadingLocal, setLoadingLocal] = useState(true);
+  const [total, setTotal] = useState<number | null>(null);
+  const [radiusKm, setRadiusKm] = useState<number | null>(null);
+  const [customName, setCustomName] = useState('');
   const [remote, setRemote] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
   const [onMap, setOnMap] = useState(false);
@@ -37,30 +46,31 @@ export default function PlacePicker({ mode, center, tileUrl, onPick, onClose }: 
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    loadAll().then((r) => { setLocal(r.places); setLocalWarn(r.warning); }).finally(() => setLoadingLocal(false));
+    loadAll(near).then((r) => { setLocal(r.places); setLocalWarn(r.warning); setTotal(r.total ?? null); setRadiusKm(r.radius_km ?? null); }).finally(() => setLoadingLocal(false));
     setTimeout(() => inputRef.current?.focus(), 50);
   }, []);
 
-  // Ask OpenStreetMap (Nominatim) too, a moment after typing stops.
+  // Search every saved place plus OpenStreetMap search, a moment after typing stops.
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 3) { setRemote([]); return; }
+    if (term.length < 2) { setRemote([]); return; }
     setSearching(true);
     const t = setTimeout(() => {
-      api<{ places: Place[] }>(`/places/search?q=${encodeURIComponent(term)}`)
+      api<{ places: Place[] }>(`/places/search?q=${encodeURIComponent(term)}&lat=${near.lat}&lng=${near.lng}`)
         .then((r) => setRemote(r.places))
         .catch(() => setRemote([]))
         .finally(() => setSearching(false));
-    }, 700);
+    }, 400);
     return () => clearTimeout(t);
   }, [q]);
 
   const results = useMemo(() => {
     const term = q.trim().toLowerCase();
     const mine = term ? local.filter((p) => (p.name || p.address).toLowerCase().includes(term)) : local;
-    const seen = new Set(mine.map((p) => `${(p.name || '').toLowerCase()}|${p.lat.toFixed(3)}|${p.lng.toFixed(3)}`));
-    const extra = remote.filter((p) => !seen.has(`${(p.name || '').toLowerCase()}|${p.lat.toFixed(3)}|${p.lng.toFixed(3)}`));
-    return [...mine.slice(0, term ? 60 : 150), ...extra];
+    const key = (p: Place) => `${(p.name || '').toLowerCase()}|${p.lat.toFixed(3)}|${p.lng.toFixed(3)}`;
+    const seen = new Set(remote.map(key));
+    // Server results are already ranked (best name match, then nearest); local list fills in while typing.
+    return term ? [...remote, ...mine.filter((p) => !seen.has(key(p)))].slice(0, 60) : mine.slice(0, 200);
   }, [q, local, remote]);
 
   // On the map: the place under the centre pin.
@@ -96,8 +106,14 @@ export default function PlacePicker({ mode, center, tileUrl, onPick, onClose }: 
             <span className="w-10 h-10 rounded-full bg-ylp grid place-items-center text-lg">🗺️</span>
             <span><span className="block font-bold">Choose on map</span><span className="text-sm text-gray-500">Pick any point, even if it has no name</span></span>
           </button>
+          {q.trim().length >= 2 && (
+            <button onClick={() => { setCustomName(q.trim()); setOnMap(true); }} className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 hover:bg-gray-50 text-left cursor-pointer">
+              <span className="w-10 h-10 rounded-full bg-gray-900 text-white grid place-items-center text-lg" aria-hidden>➕</span>
+              <span><span className="block font-bold">Add “{q.trim()}” yourself</span><span className="text-sm text-gray-500">Not in the list? Put the pin on the map and book</span></span>
+            </button>
+          )}
           <p className="px-4 pt-3 pb-1 text-xs font-bold text-gray-400 uppercase tracking-wider">
-            {loadingLocal ? 'Loading Yellapur places…' : `${local.length} places mapped in Yellapur on OpenStreetMap`}
+            {loadingLocal ? 'Loading places…' : total ? `${total.toLocaleString('en-IN')} places within ${radiusKm ?? ''} km of Yellapur · nearest first` : `${local.length} places in Yellapur`}
             {searching ? ' · searching…' : ''}
           </p>
           {localWarn && <p className="px-4 text-sm text-amber-700">{localWarn}</p>}
@@ -110,12 +126,13 @@ export default function PlacePicker({ mode, center, tileUrl, onPick, onClose }: 
                     <span className="block font-semibold truncate">{p.name || p.address}</span>
                     <span className="block text-xs text-gray-500 truncate">{p.address}</span>
                   </span>
+                  {p.distance_km != null && <span className="ml-auto shrink-0 text-xs font-bold text-gray-500 tabular-nums">{km(p.distance_km)}</span>}
                 </button>
               </li>
             ))}
           </ul>
           {!loadingLocal && q.trim().length >= 2 && results.length === 0 && !searching && (
-            <p className="px-4 py-6 text-sm text-gray-500">No mapped place matches “{q}”. Not every place is on OpenStreetMap yet: use <b>Choose on map</b>.</p>
+            <p className="px-4 py-6 text-sm text-gray-500">No mapped place matches “{q}”. Not every place is on the map yet: use <b>Add “{q.trim()}” yourself</b> above.</p>
           )}
           <p className="px-4 py-4 text-[11px] text-gray-400">Place data © OpenStreetMap contributors (ODbL).</p>
         </div>
@@ -128,8 +145,18 @@ export default function PlacePicker({ mode, center, tileUrl, onPick, onClose }: 
             <div className="bg-white rounded-3xl shadow-xl p-4 space-y-3">
               <p className="text-sm text-gray-500">{mode === 'drop' ? 'Destination' : 'Pickup'}</p>
               <p className="font-bold min-h-6">{mapAddr ? mapAddr.address : 'Finding address…'}</p>
-              <Button disabled={!mapAddr} onClick={() => mapAddr && onPick({ ...mapAddr, lat: mapPoint.lat, lng: mapPoint.lng })}>CONFIRM THIS POINT</Button>
-              <button onClick={() => setOnMap(false)} className="w-full text-sm text-gray-500 cursor-pointer">Back to search</button>
+              <label className="block">
+                <span className="block text-xs font-bold text-gray-500 mb-1">Place name (optional) — e.g. house name, shop, landmark</span>
+                <input value={customName} onChange={(e) => setCustomName(e.target.value.slice(0, 80))} placeholder="Type the place name"
+                  className="w-full rounded-2xl border-2 border-gray-200 px-3 py-2 font-semibold outline-none focus:border-ink" />
+              </label>
+              <Button disabled={!mapAddr} onClick={() => {
+                if (!mapAddr) return;
+                const name = customName.trim();
+                const address = (name ? (mapAddr.address.startsWith('Selected point') || /^\d/.test(mapAddr.address) ? name : `${name}, near ${mapAddr.address}`) : mapAddr.address).slice(0, 240);
+                onPick({ ...mapAddr, name: name || mapAddr.name, address, lat: mapPoint.lat, lng: mapPoint.lng });
+              }}>CONFIRM THIS POINT</Button>
+              <button onClick={() => { setOnMap(false); setCustomName(''); }} className="w-full text-sm text-gray-500 cursor-pointer">Back to search</button>
             </div>
           </div>
         </div>

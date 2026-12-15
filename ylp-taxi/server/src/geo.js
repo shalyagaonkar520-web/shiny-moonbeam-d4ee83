@@ -6,6 +6,7 @@ const UA = () => `YLP-TAXI/1.0${config.nominatimContact ? ` (${config.nominatimC
 const osmHeaders = () => ({ 'User-Agent': UA(), 'Accept-Language': 'en', ...(config.publicUrl ? { Referer: config.publicUrl } : {}) });
 
 import { inServiceArea, serviceArea } from './area.js';
+import { searchLocal } from './places.js';
 export { inServiceArea, assertInArea } from './area.js';
 
 // ---- cache in the database ------------------------------------------------
@@ -61,29 +62,66 @@ const label = (r) => {
   return { name: r.name || a[0], address: a.slice(0, 4).join(', ') };
 };
 
-/** Search places, kept to the service area (viewbox + a distance check). */
-export async function searchPlaces(q) {
-  const term = q.trim().toLowerCase().slice(0, 80);
+/** Search places: the local OpenStreetMap copy first, then Photon (OSM search for typing), then Nominatim.
+ *  Results are kept to the service area and sorted best name match, then nearest to `near`. */
+export async function searchPlaces(q, near = config.center) {
+  const term = q.trim().replace(/\s+/g, ' ').slice(0, 80);
   if (term.length < 2) return [];
   const area = serviceArea();
-  const key = `search:${area.mode}:${area.radius_km}:` + term;
+  const key = `search2:${area.mode}:${area.radius_km}:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:` + term.toLowerCase();
   const hit = await cacheGet(key);
   if (hit) return hit;
+
+  const local = await searchLocal(term, near, 25).catch((e) => { console.warn('[places] local search failed:', e.message); return []; });
+  let remote = [];
+  try { remote = await photonSearch(term, near); }
+  catch {
+    try { remote = await nominatimSearch(term, near, area); } catch { remote = []; }
+  }
+  const lower = term.toLowerCase();
+  // exact name, then a word of the name starts with what was typed, then contains it; nearest first within each.
+  const rank = (p) => { const n = (p.name || '').toLowerCase(); return n === lower ? 0 : (n.startsWith(lower) || n.includes(' ' + lower)) ? 1 : n.includes(lower) ? 2 : 3; };
+  const seen = new Set();
+  const out = [];
+  for (const p of [...local, ...remote]) {
+    if (!inServiceArea(p)) continue;
+    const k = `${(p.name || '').toLowerCase()}|${p.lat.toFixed(3)}|${p.lng.toFixed(3)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ ...p, distance_km: round(haversineKm(near, p), 2) });
+  }
+  out.sort((a, b) => rank(a) - rank(b) || a.distance_km - b.distance_km);
+  const res = out.slice(0, 30);
+  if (res.length) await cacheSet(key, res, 86400);
+  return res;
+}
+
+async function photonSearch(term, near) {
+  const url = `${config.photonUrl}/api/?q=${encodeURIComponent(term)}&lat=${near.lat}&lon=${near.lng}&limit=15&location_bias_scale=0.2&zoom=12`;
+  const res = await fetch(url, { headers: osmHeaders(), signal: AbortSignal.timeout(8000) });
+  if (!res.ok) throw new Error(`Photon ${res.status}`);
+  const j = await res.json();
+  return (j.features || [])
+    .filter((f) => !f.properties.countrycode || f.properties.countrycode === 'IN')
+    .map((f) => {
+      const p = f.properties;
+      const [lng, lat] = f.geometry.coordinates;
+      const where = [p.street, p.district || p.locality, p.city || p.county, p.state].filter(Boolean);
+      return { name: p.name || where[0] || term, address: [p.name, ...where].filter(Boolean).slice(0, 4).join(', '), lat, lng, kind: `${p.osm_key}=${p.osm_value}`, source: 'photon' };
+    });
+}
+
+async function nominatimSearch(term, near, area) {
   const { lat, lng } = config.center;
   let where;
   if (area.mode === 'radius') {
-    const d = area.radius_km / 111; // degrees, rough
+    const d = area.radius_km / 111;
     where = `&bounded=1&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}`;
   } else {
-    // All India: prefer results near Yellapur, but allow anywhere in the country.
-    where = `&viewbox=${lng - 1},${lat + 1},${lng + 1},${lat - 1}`;
+    where = `&viewbox=${near.lng - 0.5},${near.lat + 0.5},${near.lng + 0.5},${near.lat - 0.5}`;
   }
-  const arr = await nominatimFetch(`/search?format=jsonv2&limit=10${where}&countrycodes=in&q=${encodeURIComponent(term)}`);
-  const out = arr
-    .map((r) => ({ ...label(r), lat: +r.lat, lng: +r.lon, kind: r.type }))
-    .filter((p) => inServiceArea(p));
-  await cacheSet(key, out, 86400);
-  return out;
+  const arr = await nominatimFetch(`/search?format=jsonv2&limit=15${where}&countrycodes=in&q=${encodeURIComponent(term)}`);
+  return arr.map((r) => ({ ...label(r), lat: +r.lat, lng: +r.lon, kind: r.type, source: 'nominatim' }));
 }
 
 export async function reverseGeocode(lat, lng) {
@@ -95,8 +133,16 @@ export async function reverseGeocode(lat, lng) {
     const r = await nominatimFetch(`/reverse?format=jsonv2&zoom=18&lat=${lat}&lon=${lng}`);
     out = r && r.display_name ? { ...label(r), lat, lng } : { name: 'Selected point', address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng };
   } catch {
-    out = { name: 'Selected point', address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng };
-    return out; // not cached: try again next time
+    try {
+      const res = await fetch(`${config.photonUrl}/reverse?lat=${lat}&lon=${lng}`, { headers: osmHeaders(), signal: AbortSignal.timeout(8000) });
+      const p = res.ok ? (await res.json()).features?.[0]?.properties : null;
+      if (!p) throw new Error('none');
+      const parts = [p.name, p.street, p.district || p.locality, p.city || p.county].filter(Boolean);
+      out = { name: parts[0] || 'Selected point', address: parts.slice(0, 4).join(', '), lat, lng };
+    } catch {
+      out = { name: 'Selected point', address: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, lat, lng };
+      return out; // not cached: try again next time
+    }
   }
   await cacheSet(key, out, 7 * 86400);
   return out;

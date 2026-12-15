@@ -8,7 +8,7 @@ import PlacePicker from './PlacePicker';
 type Area = { mode: 'india' | 'radius'; radiusKm: number | null; maxTripKm: number; center: LatLng };
 type Config = { brand: string; testMode: boolean; center: LatLng; serviceArea: Area; tileUrl: string };
 type Quote = { distance_km: number; duration_min: number; route_source: string; geometry: [number, number][]; fare: number; fare_breakdown: Record<string, number | boolean | string> };
-type Live = { lat: number; lng: number; distance_km: number; eta_min: number; to: 'pickup' | 'drop' };
+type Live = { lat: number; lng: number; distance_km: number; eta_min: number; to: 'pickup' | 'drop'; travelled_km?: number };
 type Customer = { id: number; name: string; phone: string };
 
 export default function CustomerApp() {
@@ -265,6 +265,7 @@ export default function CustomerApp() {
         <PlacePicker
           mode={picker}
           center={picker === 'pickup' && pickup ? pickup : center}
+          near={pickup ?? center}
           tileUrl={cfg?.tileUrl}
           onClose={() => setPicker(null)}
           onPick={(p) => {
@@ -420,6 +421,7 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">TO DESTINATION</p><p className="font-black">{live?.to === 'drop' ? `${live.distance_km} km` : `${b.distance_km} km`}</p></div>
           <div className="rounded-2xl bg-ylp py-2"><p className="text-[11px] font-bold text-ink/70">FARE</p><p className="font-black">{rupees(b.fare)}</p></div>
         </div>
+        <div className="rounded-2xl bg-gray-50 py-2 text-center" aria-live="polite"><p className="text-[11px] font-bold text-gray-500">TRAVELLED SO FAR</p><p className="font-black tabular-nums">{(live?.travelled_km ?? b.travelled_km ?? 0).toFixed(2)} km</p></div>
         {b.driver && <p className="text-center text-sm text-gray-600">With {b.driver.name}{b.driver.phone ? <> · <a className="underline font-semibold" href={`tel:${b.driver.phone}`}>{b.driver.phone}</a></> : null}</p>}
       </Card>
     );
@@ -433,6 +435,7 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
         <p className="text-sm text-gray-500">Booking #{b.code}{b.driver ? ` · ${b.driver.name}` : ''}</p>
         <div className="rounded-2xl bg-gray-50 p-3 text-sm space-y-1 text-left">
           <p className="flex justify-between"><span>Trip fare</span><b>{rupees(b.fare)}</b></p>
+          {b.actual_distance_km != null && <p className="flex justify-between"><span>Distance travelled</span><b>{b.actual_distance_km.toFixed(2)} km</b></p>}
           {b.waiting_charge > 0 && <p className="flex justify-between"><span>Waiting charge</span><b>{rupees(b.waiting_charge)}</b></p>}
           <p className="flex justify-between text-lg pt-1 border-t border-gray-200"><span className="font-bold">Total to pay</span><b>{rupees(b.final_fare ?? b.fare)}</b></p>
         </div>

@@ -32,7 +32,8 @@ export const config = {
   otpSecret: str('OTP_SECRET') || crypto.createHash('sha256').update('otp:' + jwtSecret).digest('hex'),
   // Only these origins may make state-changing requests (CSRF guard). Same-origin is always allowed.
   allowedOrigins: str('ALLOWED_ORIGINS').split(',').map((s) => s.trim()).filter(Boolean),
-  trustProxy: str('TRUST_PROXY', isProd ? '1' : ''),
+  // Behind a proxy on the same machine (Vite dev server, Cloudflare tunnel, Caddy), use the real visitor address.
+  trustProxy: str('TRUST_PROXY', isProd ? '1' : 'loopback'),
 
   brand: 'YLP TAXI',
   testMode: str('TEST_MODE', isProd ? 'false' : 'true') === 'true',
@@ -52,6 +53,16 @@ export const config = {
   nominatimContact: str('NOMINATIM_CONTACT'),
   publicUrl: str('PUBLIC_URL'),
   overpassUrl: str('OVERPASS_URL', 'https://overpass-api.de/api/interpreter'),
+  // Tried in order when downloading the local place list (the public servers are often busy).
+  overpassUrls: str('OVERPASS_URLS', 'https://overpass-api.de/api/interpreter,https://overpass.kumi.systems/api/interpreter,https://maps.mail.ru/osm/tools/overpass/api/interpreter,https://overpass.private.coffee/api/interpreter').split(',').map((s) => s.trim()).filter(Boolean),
+  placesRadiusKm: num('PLACES_RADIUS_KM', 25),   // how far around Yellapur to copy every named place
+  placesTiles: num('PLACES_TILES', 3),           // split the area into N×N smaller downloads
+  placesAutoSync: str('PLACES_AUTO_SYNC', 'true') !== 'false',
+  // Photon: OpenStreetMap search made for typing, with results near a point first.
+  photonUrl: str('PHOTON_URL', 'https://photon.komoot.io'),
+  gpsMaxAccuracyM: num('GPS_MAX_ACCURACY_M', 50),  // GPS fixes less accurate than this are not counted in the distance
+  gpsMinStepM: num('GPS_MIN_STEP_M', 15),          // movement below this is GPS drift, not driving
+  gpsMaxKmh: num('GPS_MAX_KMH', 130),             // faster than this between two fixes is a GPS jump
   routingUrl: str('ROUTING_URL', 'https://router.project-osrm.org'),
   routingTimeoutMs: num('ROUTING_TIMEOUT_MS', 6000),
 
