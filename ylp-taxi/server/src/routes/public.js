@@ -7,6 +7,7 @@ import { HttpError, wrap } from '../util.js';
 import { currentFareSettings } from '../fare.js';
 import { searchPlaces, reverseGeocode, townPlaces, townInfo, inServiceArea } from '../geo.js';
 import { quote } from '../rides.js';
+import { publicArea } from '../area.js';
 
 export const publicRouter = express.Router();
 
@@ -19,7 +20,7 @@ publicRouter.get('/config', wrap(async (_req, res) => {
     brand: config.brand,
     testMode: config.testMode,
     center: config.center,
-    serviceRadiusKm: config.serviceRadiusKm,
+    serviceArea: publicArea(),
     tileUrl: config.tileUrl,
     fare: { base_fare: f.base_fare, min_fare: f.min_fare, per_km: f.per_km, waiting_per_min: f.waiting_per_min, free_wait_minutes: f.free_wait_minutes, additional_charge: f.additional_charge, additional_label: f.additional_label },
   });

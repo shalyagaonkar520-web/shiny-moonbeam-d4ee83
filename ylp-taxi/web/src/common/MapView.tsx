@@ -19,6 +19,8 @@ type Props = {
   onMoveEnd?: (p: LatLng) => void;
   /** Space (px) covered by a bottom card, kept clear when fitting. */
   padBottom?: number;
+  /** Optional circle (e.g. the service area); the view fits around it. */
+  circle?: { center: LatLng; radiusKm: number } | null;
   className?: string;
 };
 
@@ -49,11 +51,12 @@ function icon(kind: Pin['kind']) {
 }
 
 /** A Leaflet + OpenStreetMap map driven by props. */
-export default function MapView({ center, zoom = 15, tileUrl, pins = [], route, routeColor = '#111', fitKey, onMapClick, onPinDrag, onMoveEnd, padBottom = 0, className = '' }: Props) {
+export default function MapView({ center, zoom = 15, tileUrl, pins = [], route, routeColor = '#111', fitKey, onMapClick, onPinDrag, onMoveEnd, padBottom = 0, circle, className = '' }: Props) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const markers = useRef(new Map<string, L.Marker>());
   const line = useRef<L.Polyline | null>(null);
+  const ring = useRef<L.Circle | null>(null);
   const handlers = useRef({ onMapClick, onPinDrag, onMoveEnd });
   handlers.current = { onMapClick, onPinDrag, onMoveEnd };
 
@@ -102,6 +105,17 @@ export default function MapView({ center, zoom = 15, tileUrl, pins = [], route, 
     if (line.current) { line.current.remove(); line.current = null; }
     if (route && route.length > 1) line.current = L.polyline(route, { color: routeColor, weight: 5, opacity: 0.85 }).addTo(m);
   }, [route, routeColor]);
+
+  // circle
+  const cLat = circle?.center.lat, cLng = circle?.center.lng, cKm = circle?.radiusKm;
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    if (ring.current) { ring.current.remove(); ring.current = null; }
+    if (cLat == null || cLng == null || !cKm || cKm <= 0) return;
+    ring.current = L.circle([cLat, cLng], { radius: cKm * 1000, color: '#111', weight: 2, fillColor: '#facc15', fillOpacity: 0.2 }).addTo(m);
+    m.fitBounds(ring.current.getBounds(), { padding: [20, 20] });
+  }, [cLat, cLng, cKm]);
 
   // fit
   useEffect(() => {

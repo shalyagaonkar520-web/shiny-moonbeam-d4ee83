@@ -8,6 +8,7 @@ import { adminView, cancelBooking, loadBooking, LIVE } from '../rides.js';
 import { currentFareSettings } from '../fare.js';
 import { emitAll } from '../realtime.js';
 import { config } from '../config.js';
+import { serviceArea, saveArea, publicArea } from '../area.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireReady('admin'));
@@ -57,6 +58,23 @@ adminRouter.put('/fare', wrap(async (req, res) => {
   const pub = { base_fare: f.base_fare, min_fare: f.min_fare, per_km: f.per_km, waiting_per_min: f.waiting_per_min, free_wait_minutes: f.free_wait_minutes, additional_charge: f.additional_charge, additional_label: f.additional_label };
   emitAll('fare:update', pub);
   res.json({ fare: rows[0] });
+}));
+
+// ---- service area --------------------------------------------------------------
+adminRouter.get('/service-area', wrap(async (_req, res) => res.json({ area: serviceArea(), center: config.center })));
+
+const areaBody = z.object({
+  mode: z.enum(['india', 'radius']),
+  radius_km: z.number().min(1).max(3500),
+  max_trip_km: z.number().min(1).max(4000),
+});
+adminRouter.put('/service-area', wrap(async (req, res) => {
+  const b = areaBody.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, 'Radius must be 1 to 3500 km and the trip limit 1 to 4000 km.');
+  const area = await saveArea(b.data, req.user.id);
+  await audit(req, 'service_area.update', 'service_area_settings', area.id, b.data);
+  emitAll('area:update', publicArea());
+  res.json({ area });
 }));
 
 // ---- bookings ---------------------------------------------------------------------------

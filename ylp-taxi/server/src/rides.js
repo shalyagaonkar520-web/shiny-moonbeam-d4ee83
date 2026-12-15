@@ -3,7 +3,8 @@ import { query, tx } from './db.js';
 import { HttpError, haversineKm, round } from './util.js';
 import { currentFareSettings, calcFare, calcWaiting } from './fare.js';
 import { newOtp, otpHash, otpMatches, otpEncrypt, otpDecrypt } from './otp.js';
-import { route, assertInArea } from './geo.js';
+import { route } from './geo.js';
+import { assertInArea, serviceArea } from './area.js';
 import { emitTo } from './realtime.js';
 import { notifyBoth } from './telegram.js';
 
@@ -137,7 +138,8 @@ export async function quote(pickup, drop) {
   assertInArea(pickup, 'Pickup');
   assertInArea(drop, 'Destination');
   const r = await route(pickup, drop);
-  if (r.distanceKm > config.maxTripKm) throw new HttpError(422, `Trips are limited to ${config.maxTripKm} km.`, 'too_far');
+  const maxTrip = serviceArea().max_trip_km;
+  if (r.distanceKm > maxTrip) throw new HttpError(422, `Trips are limited to ${maxTrip} km.`, 'too_far');
   if (r.distanceKm < 0.05) throw new HttpError(422, 'Pickup and destination are the same place.', 'same_place');
   const settings = await currentFareSettings();
   const fare = calcFare(settings, r.distanceKm);

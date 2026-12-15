@@ -5,7 +5,8 @@ import MapView, { type Pin } from '../common/MapView';
 import { Button, Card, ErrorText, Field, Logo } from '../common/ui';
 import PlacePicker from './PlacePicker';
 
-type Config = { brand: string; testMode: boolean; center: LatLng; serviceRadiusKm: number; tileUrl: string };
+type Area = { mode: 'india' | 'radius'; radiusKm: number | null; maxTripKm: number; center: LatLng };
+type Config = { brand: string; testMode: boolean; center: LatLng; serviceArea: Area; tileUrl: string };
 type Quote = { distance_km: number; duration_min: number; route_source: string; geometry: [number, number][]; fare: number; fare_breakdown: Record<string, number | boolean | string> };
 type Live = { lat: number; lng: number; distance_km: number; eta_min: number; to: 'pickup' | 'drop' };
 type Customer = { id: number; name: string; phone: string };
@@ -72,7 +73,10 @@ export default function CustomerApp() {
     s.on('booking:arrived', onArrived);
     const onFare = () => setQuoteNonce((n) => n + 1); // admin changed prices: refresh the shown fare
     s.on('fare:update', onFare);
-    return () => { s.off('booking:update', onUpdate); s.off('driver:location', onLoc); s.off('booking:arrived', onArrived); s.off('fare:update', onFare); };
+    // Admin changed the service area: take the new limits and re-check the fare.
+    const onArea = (area: Area) => { setCfg((c) => (c ? { ...c, serviceArea: area } : c)); setQuoteNonce((n) => n + 1); };
+    s.on('area:update', onArea);
+    return () => { s.off('booking:update', onUpdate); s.off('driver:location', onLoc); s.off('booking:arrived', onArrived); s.off('fare:update', onFare); s.off('area:update', onArea); };
   }, [customer]);
 
   // Safety net: if the socket drops, poll the ride every 10 s.
@@ -112,9 +116,10 @@ export default function CustomerApp() {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        if (cfg && kmBetween(cfg.center, p) > cfg.serviceRadiusKm) {
+        const a = cfg?.serviceArea;
+        if (a && a.mode === 'radius' && a.radiusKm != null && kmBetween(a.center, p) > a.radiusKm) {
           setLocating(false);
-          setErr('You seem to be outside Yellapur. YLP TAXI works only in and around Yellapur. Choose a pickup point on the map.');
+          setErr(`You seem to be outside the YLP TAXI area (within ${a.radiusKm} km of Yellapur). Choose a pickup point on the map.`);
           return;
         }
         setPickup({ ...p, address: 'Finding your address…' });

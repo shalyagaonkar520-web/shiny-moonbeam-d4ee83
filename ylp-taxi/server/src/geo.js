@@ -5,7 +5,8 @@ import { haversineKm, round, HttpError } from './util.js';
 const UA = () => `YLP-TAXI/1.0${config.nominatimContact ? ` (${config.nominatimContact})` : ''}`;
 const osmHeaders = () => ({ 'User-Agent': UA(), 'Accept-Language': 'en', ...(config.publicUrl ? { Referer: config.publicUrl } : {}) });
 
-export const inServiceArea = (p) => haversineKm(config.center, p) <= config.serviceRadiusKm;
+import { inServiceArea, serviceArea } from './area.js';
+export { inServiceArea, assertInArea } from './area.js';
 
 // ---- cache in the database ------------------------------------------------
 async function cacheGet(key) {
@@ -64,13 +65,20 @@ const label = (r) => {
 export async function searchPlaces(q) {
   const term = q.trim().toLowerCase().slice(0, 80);
   if (term.length < 2) return [];
-  const key = 'search:' + term;
+  const area = serviceArea();
+  const key = `search:${area.mode}:${area.radius_km}:` + term;
   const hit = await cacheGet(key);
   if (hit) return hit;
-  const d = config.serviceRadiusKm / 111; // degrees, rough
   const { lat, lng } = config.center;
-  const vb = `${lng - d},${lat + d},${lng + d},${lat - d}`;
-  const arr = await nominatimFetch(`/search?format=jsonv2&limit=10&bounded=1&viewbox=${vb}&countrycodes=in&q=${encodeURIComponent(term)}`);
+  let where;
+  if (area.mode === 'radius') {
+    const d = area.radius_km / 111; // degrees, rough
+    where = `&bounded=1&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}`;
+  } else {
+    // All India: prefer results near Yellapur, but allow anywhere in the country.
+    where = `&viewbox=${lng - 1},${lat + 1},${lng + 1},${lat - 1}`;
+  }
+  const arr = await nominatimFetch(`/search?format=jsonv2&limit=10${where}&countrycodes=in&q=${encodeURIComponent(term)}`);
   const out = arr
     .map((r) => ({ ...label(r), lat: +r.lat, lng: +r.lon, kind: r.type }))
     .filter((p) => inServiceArea(p));
@@ -175,6 +183,3 @@ export async function route(from, to) {
   return val;
 }
 
-export function assertInArea(p, what) {
-  if (!inServiceArea(p)) throw new HttpError(422, `${what} is outside the Yellapur service area.`, 'out_of_area');
-}

@@ -275,6 +275,45 @@ test('cancel, expiry and offline rules', async () => {
   driver.close(); cust.close();
 });
 
+test('service area: all India by default; the admin can limit it to a radius around Yellapur', async () => {
+  const admin = new Client(base);
+  assert.equal((await admin.post('/api/auth/login', { email: 'admin@test.local', password: 'Admin2024x' })).status, 200);
+  const cust = await newCustomer('Area', '9000000009');
+
+  // Default: anywhere in India.
+  const cfg = await new Client(base).get('/api/config');
+  assert.equal(cfg.body.serviceArea.mode, 'india');
+  const HUBLI = { lat: 15.3647, lng: 75.124 }; // ~55 km away
+  const hubliTrip = await cust.post('/api/quote', { pickup: HUBLI, drop: { lat: 15.38, lng: 75.14 } });
+  assert.equal(hubliTrip.status, 200, JSON.stringify(hubliTrip.body));
+  const abroad = await cust.post('/api/quote', { pickup: { lat: 51.5, lng: -0.12 }, drop: { lat: 51.51, lng: -0.1 } });
+  assert.equal(abroad.status, 422);
+  assert.equal(abroad.body.code, 'out_of_area');
+
+  // Only the admin can change it, and bad values are refused.
+  assert.equal((await cust.put('/api/admin/service-area', { mode: 'india', radius_km: 5, max_trip_km: 40 })).status, 401);
+  assert.equal((await admin.put('/api/admin/service-area', { mode: 'radius', radius_km: 0, max_trip_km: 40 })).status, 400);
+
+  // Limit to 10 km around Yellapur.
+  const put = await admin.put('/api/admin/service-area', { mode: 'radius', radius_km: 10, max_trip_km: 40 });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.equal((await new Client(base).get('/api/config')).body.serviceArea.radiusKm, 10);
+  const out = await cust.post('/api/quote', { pickup: HUBLI, drop: { lat: 15.38, lng: 75.14 } });
+  assert.equal(out.status, 422);
+  assert.match(out.body.error, /10 km of Yellapur/);
+  assert.equal((await cust.post('/api/quote', { pickup: PICK, drop: DROP })).status, 200);
+
+  // The trip-length limit is the admin's too.
+  assert.equal((await admin.put('/api/admin/service-area', { mode: 'radius', radius_km: 10, max_trip_km: 1 })).status, 200);
+  const long = await cust.post('/api/quote', { pickup: PICK, drop: DROP });
+  assert.equal(long.status, 422);
+  assert.equal(long.body.code, 'too_far');
+
+  // Back to all India for the other tests.
+  assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40 })).status, 200);
+  assert.ok((await query("SELECT 1 FROM audit_logs WHERE action = 'service_area.update'")).rows.length >= 1);
+});
+
 test('input is validated', async () => {
   const cust = new Client(base);
   assert.equal((await cust.post('/api/customer/session', { name: 'X', phone: '123' })).status, 400);

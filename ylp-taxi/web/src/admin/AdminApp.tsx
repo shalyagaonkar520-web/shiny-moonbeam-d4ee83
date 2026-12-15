@@ -8,7 +8,8 @@ import { Button, Card, ErrorText, Field, Logo, StatusBadge } from '../common/ui'
 type Stats = { total_bookings: number; active_rides: number; completed_rides: number; cancelled_rides: number; unanswered: number; total_fare_recorded: number; drivers: number; online_drivers: number; available_drivers: number };
 type Driver = { id: number; email: string; name: string; phone: string; active: boolean; must_change_password: boolean; is_online: boolean; on_ride: boolean; location: (LatLng & { at: string }) | null; vehicle: { type: string; make_model: string; plate: string; color: string } | null };
 type Fare = { base_fare: number; min_fare: number; per_km: number; waiting_per_min: number; free_wait_minutes: number; additional_charge: number; additional_label: string; created_at?: string };
-type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'audit';
+type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'audit';
+type Area = { mode: 'india' | 'radius'; radius_km: number; max_trip_km: number };
 
 export default function AdminApp() {
   return (
@@ -55,9 +56,9 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         <p className="text-[11px] text-gray-500 -mt-2">*Sum of final fares drivers recorded on completed rides. Collected in cash/UPI by drivers, not verified revenue.</p>
 
         <nav className="flex gap-2 overflow-x-auto pb-1">
-          {(['bookings', 'live', 'drivers', 'fares', 'audit'] as Tab[]).map((t) => (
+          {(['bookings', 'live', 'drivers', 'fares', 'area', 'audit'] as Tab[]).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm font-bold capitalize whitespace-nowrap cursor-pointer ${tab === t ? 'bg-ink text-white' : 'bg-white border border-gray-200'}`}>
-              {t === 'live' ? 'Live map' : t === 'fares' ? 'Fare settings' : t === 'audit' ? 'Audit log' : t}
+              {t === 'live' ? 'Live map' : t === 'fares' ? 'Fare settings' : t === 'area' ? 'Service area' : t === 'audit' ? 'Audit log' : t}
             </button>
           ))}
         </nav>
@@ -66,6 +67,7 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         {tab === 'live' && <LiveMap tick={tick} />}
         {tab === 'drivers' && <Drivers tick={tick} />}
         {tab === 'fares' && <Fares />}
+        {tab === 'area' && <ServiceArea />}
         {tab === 'audit' && <Audit />}
       </main>
     </div>
@@ -325,6 +327,58 @@ function Fares() {
         </div>
         <div className="sm:col-span-2 space-y-2"><ErrorText msg={err} />{msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}</div>
         <Button type="submit" kind="dark">SAVE PRICES</Button>
+      </form>
+    </Card>
+  );
+}
+
+function ServiceArea() {
+  const [a, setA] = useState<Area | null>(null);
+  const [center, setCenter] = useState<LatLng | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api<{ area: Area; center: LatLng }>('/admin/service-area').then((r) => { setA(r.area); setCenter(r.center); }).catch(() => setErr('Could not load the service area.'));
+  }, []);
+  if (!a) return <Card className="p-6 text-gray-500">{err || 'Loading…'}</Card>;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg(null); setErr(null);
+    try {
+      const r = await api<{ area: Area }>('/admin/service-area', { method: 'PUT', body: { mode: a.mode, radius_km: Number(a.radius_km), max_trip_km: Number(a.max_trip_km) } });
+      setA(r.area);
+      setMsg(r.area.mode === 'india' ? 'Saved. Bookings are open anywhere in India.' : `Saved. Bookings are open within ${r.area.radius_km} km of Yellapur.`);
+    } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not save.'); }
+  };
+  const opt = (mode: Area['mode'], title: string, sub: string) => (
+    <label className={`flex gap-3 items-start rounded-2xl border-2 p-3 cursor-pointer ${a.mode === mode ? 'border-ink bg-ylp/20' : 'border-gray-200'}`}>
+      <input type="radio" name="mode" className="mt-1" checked={a.mode === mode} onChange={() => setA({ ...a, mode })} />
+      <span><span className="block font-bold">{title}</span><span className="block text-sm text-gray-600">{sub}</span></span>
+    </label>
+  );
+  const pins: Pin[] = center ? [{ id: 'c', lat: center.lat, lng: center.lng, kind: 'pickup', title: 'Yellapur' }] : [];
+  return (
+    <Card className="p-4 sm:p-6 max-w-2xl">
+      <form onSubmit={save} className="space-y-3">
+        <p className="text-sm text-gray-600">Choose where customers can book. Pickup and destination must both be inside the area.</p>
+        {opt('india', 'All over India', 'Any pickup and destination in India.')}
+        {opt('radius', 'Around Yellapur', 'Only within a distance you choose, measured from the centre of Yellapur.')}
+        {a.mode === 'radius' && (
+          <div className="rounded-2xl bg-gray-50 p-3 space-y-2">
+            <Field label="Radius from Yellapur (km)" type="number" min={1} max={3500} step="1" value={a.radius_km} onChange={(e) => setA({ ...a, radius_km: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })} required />
+            <div className="flex flex-wrap gap-2">
+              {[5, 12, 25, 50, 100, 200].map((k) => (
+                <button type="button" key={k} onClick={() => setA({ ...a, radius_km: k })} className={`rounded-full px-3 py-1 text-sm font-bold cursor-pointer ${Number(a.radius_km) === k ? 'bg-ink text-white' : 'bg-white border border-gray-200'}`}>{k} km</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <Field label="Longest trip allowed (km)" type="number" min={1} max={4000} step="1" value={a.max_trip_km} onChange={(e) => setA({ ...a, max_trip_km: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })} required />
+        {center && a.mode === 'radius' && (
+          <div className="h-56 rounded-2xl overflow-hidden"><MapView center={center} zoom={10} pins={pins} circle={{ center, radiusKm: Number(a.radius_km) || 0 }} /></div>
+        )}
+        <div className="space-y-2"><ErrorText msg={err} />{msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}</div>
+        <Button type="submit" kind="dark">SAVE SERVICE AREA</Button>
       </form>
     </Card>
   );
