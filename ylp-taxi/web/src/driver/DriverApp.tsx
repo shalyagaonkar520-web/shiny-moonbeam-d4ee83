@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiError, kmBetween, googleNavUrl, reserveNavTab, startNavigation, rupees, type Booking, type LatLng } from '../api';
+import { api, ApiError, kmBetween, googleNavUrl, startNavigation, rupees, type Booking, type LatLng } from '../api';
 import { getSocket } from '../socket';
 import StaffAuth, { type StaffUser } from '../common/StaffAuth';
 import MapView, { type Pin } from '../common/MapView';
 import { Button, Card, ErrorText, Logo, StatusBadge } from '../common/ui';
-import { Contact, Meter } from '../common/ride';
+import { Contact, Meter, etaMin, followLine } from '../common/ride';
 import { askNotificationPermission, startAlarm, stopAlarm, systemNotify, unlockAudio } from './alert';
 
 type Offer = Pick<Booking, 'id' | 'code' | 'status' | 'pickup' | 'drop' | 'distance_km' | 'duration_min' | 'fare' | 'expires_at'>;
@@ -100,7 +100,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
         const n = nativeRider();
         if (n && rideActive.current && n.isTracking()) return;
         const l = lastSent.current;
-        if (!l || Date.now() - l.t > 5000 || kmBetween(l.p, p) > 0.02) {
+        if (!l || Date.now() - l.t > 3000 || kmBetween(l.p, p) > 0.01) {
           lastSent.current = { p, t: Date.now() };
           api<{ travelled_km?: number }>('/driver/location', { body: { ...p, accuracy: Math.round(pos.coords.accuracy || 0) } })
             .then((r) => { if (typeof r.travelled_km === 'number') setTravelled(r.travelled_km); })
@@ -108,7 +108,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
         }
       },
       (e) => setGeoErr(e.code === e.PERMISSION_DENIED ? 'Location permission denied. Allow location so customers can track you.' : 'Waiting for GPS…'),
-      { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 }
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
     );
     return () => navigator.geolocation.clearWatch(id);
   }, [online, !!st?.active]);
@@ -181,14 +181,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
     } finally { setBusy(false); }
   };
 
-  // Accepting opens Google Maps navigation to the customer's pickup straight away.
-  const accept = async (o: Offer) => {
-    stopAlarm();
-    const tab = reserveNavTab();
-    const b = await act(`/driver/bookings/${o.id}/accept`);
-    if (b) startNavigation(b.pickup, tab); else tab?.close();
-    return b;
-  };
+  const accept = (o: Offer) => { stopAlarm(); return act(`/driver/bookings/${o.id}/accept`); };
   const reject = async (o: Offer) => {
     stopAlarm();
     setSt((c) => (c ? { ...c, requests: c.requests.filter((r) => r.id !== o.id) } : c));
@@ -321,7 +314,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancellin
   useEffect(() => {
     const from = me ?? (toPickup ? null : b.pickup);
     if (!from) { setLine(null); return; }
-    if (lastFrom.current && kmBetween(lastFrom.current, from) < 0.15 && line) return;
+    if (lastFrom.current && line && kmBetween(lastFrom.current, from) < 0.15 && followLine(line, from).off < 0.06) return;
     lastFrom.current = from;
     api<{ geometry: [number, number][] }>('/route', { body: { pickup: { lat: from.lat, lng: from.lng }, drop: { lat: target.lat, lng: target.lng } } })
       .then((r) => setLine(r.geometry)).catch(() => setLine([[from.lat, from.lng], [target.lat, target.lng]]));
@@ -336,8 +329,9 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancellin
     return p;
   }, [b, me, toPickup]);
 
-  const dist = me ? Math.round(kmBetween(me, target) * 1.3 * 10) / 10 : null;
-  const eta = dist != null ? Math.max(1, Math.round((dist / 25) * 60)) : null;
+  const followed = useMemo(() => followLine(line, me), [line, me?.lat, me?.lng]);
+  const dist = followed.km ?? (me ? Math.round(kmBetween(me, target) * 1.3 * 10) / 10 : null);
+  const eta = etaMin(dist);
   const [fit, setFit] = useState(0);
   useEffect(() => setFit((f) => f + 1), [b.status, !!me]);
 
@@ -345,7 +339,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancellin
     <div className="space-y-3">
       <Card className="overflow-hidden">
         <div className="h-72">
-          <MapView center={me ?? b.pickup ?? cfg?.center} zoom={15} tileUrl={cfg?.tileUrl} pins={pins} route={line} fitKey={fit} />
+          <MapView center={me ?? b.pickup ?? cfg?.center} zoom={15} tileUrl={cfg?.tileUrl} pins={pins} route={followed.line} routeColor="#2563eb" fitKey={fit} />
         </div>
       </Card>
       <Card className="p-4 space-y-3">
@@ -373,7 +367,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancellin
         {b.status === 'DRIVER_ACCEPTED' && <Button kind="dark" disabled={busy} onClick={() => act(`/driver/bookings/${b.id}/start`)}>START TO PICKUP</Button>}
 
         {b.status === 'DRIVER_ARRIVING' && (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const tab = b.quick ? null : reserveNavTab(); act(`/driver/bookings/${b.id}/verify-otp`, { otp }).then((r) => { if (r) { setOtp(''); if (!r.quick) startNavigation(r.drop, tab); else tab?.close(); } else tab?.close(); }); }}>
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); act(`/driver/bookings/${b.id}/verify-otp`, { otp }).then((r) => r && setOtp('')); }}>
             <label className="block text-sm font-bold" htmlFor="otp">At the pickup? Ask the customer for the 4-digit code:</label>
             <input id="otp" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code"
               placeholder="• • • •" className="w-full text-center text-3xl font-black tracking-[0.5em] rounded-2xl border-2 border-gray-200 py-3 outline-none focus:border-ink" />

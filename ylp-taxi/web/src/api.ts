@@ -65,8 +65,7 @@ const nativeNav = () => (window as unknown as { MintoRider?: NativeNav }).MintoR
 
 /**
  * Starts Google Maps navigation. In the Minto Android app it opens Google Maps straight into two-wheeler
- * navigation. In a browser it uses a tab opened during the tap (`pre`), since browsers block tabs opened
- * after a network call; without one it opens a new tab directly.
+ * navigation. In a browser it opens Google Maps in a new tab (the Google Maps app on phones that have it).
  */
 export function startNavigation(to: LatLng, pre?: Window | null) {
   const n = nativeNav();
@@ -78,11 +77,6 @@ export function startNavigation(to: LatLng, pre?: Window | null) {
   else window.open(url, '_blank', 'noopener');
 }
 
-/** Call during the tap, before a network call, so navigation can open afterwards (browsers only). */
-export function reserveNavTab(): Window | null {
-  if (nativeNav()?.openNavigation) return null;
-  try { return window.open('about:blank', '_blank'); } catch { return null; }
-}
 
 export function kmBetween(a: LatLng, b: LatLng) {
   const r = (d: number) => (d * Math.PI) / 180;

@@ -4,13 +4,13 @@ import { getSocket, resetSocket } from '../socket';
 import MapView, { type Pin } from '../common/MapView';
 import { Button, Card, ErrorText, Field, Logo } from '../common/ui';
 import PlacePicker from './PlacePicker';
-import { Contact, Meter, meterFare } from '../common/ride';
+import { Contact, Meter, etaMin, followLine, meterFare } from '../common/ride';
 
 type Area = { mode: 'india' | 'radius'; radiusKm: number | null; maxTripKm: number; center: LatLng };
 type Fare = { base_fare: number; min_fare: number; per_km: number; additional_charge: number };
 type Config = { brand: string; testMode: boolean; center: LatLng; serviceArea: Area; tileUrl: string; fare?: Fare };
 type Quote = { distance_km: number; duration_min: number; route_source: string; geometry: [number, number][]; fare: number; fare_breakdown: Record<string, number | boolean | string> };
-type Live = { lat: number; lng: number; distance_km: number; eta_min: number; to: 'pickup' | 'drop'; travelled_km?: number };
+type Live = { lat: number; lng: number; distance_km: number; eta_min: number; to: 'pickup' | 'drop'; travelled_km?: number; at?: string };
 type Customer = { id: number; name: string; phone: string };
 
 export default function CustomerApp() {
@@ -209,14 +209,16 @@ export default function CustomerApp() {
   useEffect(() => {
     if (!booking || !driverPos || !['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'RIDE_IN_PROGRESS'].includes(booking.status) || (booking.quick && booking.status === 'RIDE_IN_PROGRESS')) { setTrackLine(null); lastRouteFrom.current = null; return; }
     const target = booking.status === 'RIDE_IN_PROGRESS' ? booking.drop : booking.pickup;
-    if (lastRouteFrom.current && kmBetween(lastRouteFrom.current, driverPos) < 0.15 && trackLine) return;
+    // A new road route when the rider has moved 150 m or left the line (another road); in between the line follows them.
+    if (lastRouteFrom.current && trackLine && kmBetween(lastRouteFrom.current, driverPos) < 0.15 && followLine(trackLine, driverPos).off < 0.06) return;
     lastRouteFrom.current = { lat: driverPos.lat, lng: driverPos.lng };
     api<{ geometry: [number, number][] }>('/route', { body: { pickup: { lat: driverPos.lat, lng: driverPos.lng }, drop: { lat: target.lat, lng: target.lng } } })
       .then((r) => setTrackLine(r.geometry)).catch(() => setTrackLine([[driverPos.lat, driverPos.lng], [target.lat, target.lng]]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [booking?.status, driverPos?.lat, driverPos?.lng]);
 
-  const routeLine = booking ? trackLine : quick ? null : quote?.geometry ?? null;
+  const followed = useMemo(() => followLine(trackLine, driverPos), [trackLine, driverPos?.lat, driverPos?.lng]);
+  const routeLine = booking ? followed.line : quick ? null : quote?.geometry ?? null;
   const perKm = quote ? Number(quote.fare_breakdown.per_km) : cfg?.fare?.per_km ?? 19;
 
   return (
@@ -324,7 +326,7 @@ export default function CustomerApp() {
               <p className="text-sm text-gray-600 text-center">Pay the rider directly in cash or UPI.</p>
             </Card>
           ) : (
-            <RideCard booking={booking} live={live} onUpdate={setBooking} onNew={newRide} />
+            <RideCard booking={booking} live={live} roadKm={followed.km} onUpdate={setBooking} onNew={newRide} />
           )}
         </div>
       </div>
@@ -391,7 +393,12 @@ function useCountdown(until: string | null) {
   return Math.max(0, Math.round((new Date(until).getTime() - now) / 1000));
 }
 
-function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; live: Live | null; onUpdate: (b: Booking) => void; onNew: (keepRoute?: boolean) => void }) {
+function RideCard({ booking: b, live, roadKm, onUpdate, onNew }: { booking: Booking; live: Live | null; roadKm: number | null; onUpdate: (b: Booking) => void; onNew: (keepRoute?: boolean) => void }) {
+  // Ticks every second so "updated Xs ago" stays true.
+  const [, tick] = useState(0);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t); }, []);
+  const ago = live?.at ? Math.max(0, Math.round((Date.now() - new Date(live.at).getTime()) / 1000)) : null;
+  const liveNote = ago == null ? 'Waiting for the rider\'s live location…' : ago < 15 ? `● Live · updated ${ago}s ago` : `Last seen ${ago < 120 ? `${ago}s` : `${Math.round(ago / 60)} min`} ago`;
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const left = useCountdown(b.status === 'DRIVER_SEARCHING' ? b.expires_at : null);
@@ -449,8 +456,8 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
 
   if (b.status === 'DRIVER_ACCEPTED' || b.status === 'DRIVER_ARRIVING') {
     const d = b.driver;
-    const dist = live?.to === 'pickup' ? live.distance_km : d?.location ? Math.round(kmBetween(d.location, b.pickup) * 1.3 * 10) / 10 : null;
-    const eta = live?.to === 'pickup' ? live.eta_min : dist != null ? Math.max(1, Math.round((dist / 25) * 60)) : null;
+    const dist = roadKm ?? (live?.to === 'pickup' ? live.distance_km : d?.location ? Math.round(kmBetween(d.location, b.pickup) * 1.3 * 10) / 10 : null);
+    const eta = roadKm != null ? etaMin(roadKm) : live?.to === 'pickup' ? live.eta_min : etaMin(dist);
     return (
       <Card className="p-5 space-y-4">
         <div className="text-center">
@@ -470,6 +477,7 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">RIDER IS</p><p className="font-black">{dist != null ? `${dist} km` : 'Locating…'}</p></div>
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">ARRIVES IN</p><p className="font-black">{eta != null ? `${eta} min` : '–'}</p></div>
         </div>
+        <p className={`-mt-2 text-center text-xs font-bold ${ago != null && ago < 15 ? 'text-green-700' : 'text-gray-500'}`}>{liveNote}</p>
         {d?.phone && <Contact phone={d.phone} who="rider" />}
         <Otp />
         <ErrorText msg={err} />

@@ -1,4 +1,28 @@
-import { rupees } from '../api';
+import { kmBetween, rupees, type LatLng } from '../api';
+
+/**
+ * Keeps the route line glued to the rider: starts it at the rider's live position, drops the part of the road
+ * already passed, and measures what is left. `off` is how far (km) the rider is from the road line, so the
+ * caller can fetch a new route when they take another way.
+ */
+export function followLine(geom: [number, number][] | null, pos: LatLng | null): { line: [number, number][] | null; km: number | null; off: number } {
+  if (!pos) return { line: geom, km: null, off: 0 };
+  if (!geom || geom.length < 2) return { line: null, km: null, off: 0 };
+  let best = 0, bestD = Infinity;
+  for (let i = 0; i < geom.length; i++) {
+    const d = kmBetween(pos, { lat: geom[i][0], lng: geom[i][1] });
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  const line: [number, number][] = [[pos.lat, pos.lng], ...geom.slice(best + 1)];
+  if (line.length < 2) line.push(geom[geom.length - 1]);
+  let km = 0;
+  for (let i = 1; i < line.length; i++) km += kmBetween({ lat: line[i - 1][0], lng: line[i - 1][1] }, { lat: line[i][0], lng: line[i][1] });
+  return { line, km: Math.round(km * 10) / 10, off: bestD };
+}
+
+/** Scooter speed used for arrival times in town. */
+export const ETA_KMH = 25;
+export const etaMin = (km: number | null) => (km == null ? null : Math.max(1, Math.round((km / ETA_KMH) * 60)));
 
 /** Same formula as the server (fare.js): max(min, base + per_km × km) + extra, whole rupees. */
 export const meterFare = (f: Partial<Record<string, unknown>> | undefined, km: number) => {
