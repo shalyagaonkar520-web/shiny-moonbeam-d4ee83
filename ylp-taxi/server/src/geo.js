@@ -68,7 +68,7 @@ export async function searchPlaces(q, near = config.center) {
   const term = q.trim().replace(/\s+/g, ' ').slice(0, 80);
   if (term.length < 2) return [];
   const area = serviceArea();
-  const key = `search2:${area.mode}:${area.radius_km}:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:` + term.toLowerCase();
+  const key = `search3:${area.mode}:${area.radius_km}:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:` + term.toLowerCase();
   const hit = await cacheGet(key);
   if (hit) return hit;
 
@@ -79,8 +79,15 @@ export async function searchPlaces(q, near = config.center) {
     try { remote = await nominatimSearch(term, near, area); } catch { remote = []; }
   }
   const lower = term.toLowerCase();
-  // exact name, then a word of the name starts with what was typed, then contains it; nearest first within each.
-  const rank = (p) => { const n = (p.name || '').toLowerCase(); return n === lower ? 0 : (n.startsWith(lower) || n.includes(' ' + lower)) ? 1 : n.includes(lower) ? 2 : 3; };
+  // Every word typed starts a word of the name -> best; the name merely contains it -> next; then nearest first.
+  // (An exact name is not preferred on its own: "Hospital" 138 km away must not beat "Government Hospital Yellapura" 1 km away.)
+  const words = lower.split(' ');
+  const rank = (p) => {
+    const n = ' ' + (p.name || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ');
+    if (words.every((w) => n.includes(' ' + w))) return 0;
+    if (words.every((w) => n.includes(w))) return 1;
+    return 2;
+  };
   const seen = new Set();
   const out = [];
   for (const p of [...local, ...remote]) {
