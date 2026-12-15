@@ -10,7 +10,7 @@ type Driver = { id: number; email: string; name: string; phone: string; active: 
 type Fare = { base_fare: number; min_fare: number; per_km: number; waiting_per_min: number; free_wait_minutes: number; additional_charge: number; additional_label: string; created_at?: string };
 type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'rules' | 'audit';
 type Rules = { otp_near_required: boolean; otp_near_m: number; complete_near_required: boolean; complete_near_m: number };
-type Area = { mode: 'india' | 'radius'; radius_km: number; max_trip_km: number };
+type Area = { mode: 'india' | 'radius'; radius_km: number; max_trip_km: number; search_radius_km: number };
 
 export default function AdminApp() {
   return (
@@ -347,7 +347,7 @@ function ServiceArea() {
     e.preventDefault();
     setMsg(null); setErr(null);
     try {
-      const r = await api<{ area: Area }>('/admin/service-area', { method: 'PUT', body: { mode: a.mode, radius_km: Number(a.radius_km), max_trip_km: Number(a.max_trip_km) } });
+      const r = await api<{ area: Area }>('/admin/service-area', { method: 'PUT', body: { mode: a.mode, radius_km: Number(a.radius_km), max_trip_km: Number(a.max_trip_km), search_radius_km: Number(a.search_radius_km) } });
       setA(r.area);
       setMsg(r.area.mode === 'india' ? 'Saved. Bookings are open anywhere in India.' : `Saved. Bookings are open within ${r.area.radius_km} km of Yellapur.`);
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not save.'); }
@@ -375,6 +375,8 @@ function ServiceArea() {
             </div>
           </div>
         )}
+        <Field label="Place search: only show places within (km) of the pickup" type="number" min={1} max={3500} step="1" value={a.search_radius_km} onChange={(e) => setA({ ...a, search_radius_km: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })} required />
+        <p className="text-xs text-gray-500 -mt-1">With a Yellapur pickup and 20 km, customers only see Yellapur places, never Hubli or Bengaluru.</p>
         <Field label="Longest trip allowed (km)" type="number" min={1} max={4000} step="1" value={a.max_trip_km} onChange={(e) => setA({ ...a, max_trip_km: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) })} required />
         {center && a.mode === 'radius' && (
           <div className="h-56 rounded-2xl overflow-hidden"><MapView center={center} zoom={10} pins={pins} circle={{ center, radiusKm: Number(a.radius_km) || 0 }} /></div>

@@ -69,10 +69,11 @@ const areaBody = z.object({
   mode: z.enum(['india', 'radius']),
   radius_km: z.number().min(1).max(3500),
   max_trip_km: z.number().min(1).max(4000),
+  search_radius_km: z.number().min(1).max(3500).optional(),
 });
 adminRouter.put('/service-area', wrap(async (req, res) => {
   const b = areaBody.safeParse(req.body);
-  if (!b.success) throw new HttpError(400, 'Radius must be 1 to 3500 km and the trip limit 1 to 4000 km.');
+  if (!b.success) throw new HttpError(400, 'Radius and search distance must be 1 to 3500 km and the trip limit 1 to 4000 km.');
   const area = await saveArea(b.data, req.user.id);
   await audit(req, 'service_area.update', 'service_area_settings', area.id, b.data);
   emitAll('area:update', publicArea());

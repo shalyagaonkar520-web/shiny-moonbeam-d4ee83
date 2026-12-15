@@ -192,15 +192,15 @@ export async function placeStats() {
 const DIST = (latP, lngP) => `sqrt(power((lat - ${latP}) * 110.6, 2) + power((lng - ${lngP}) * 111.32 * cos(radians(${latP})), 2))`;
 
 /** Places whose name contains the words typed, best match and nearest first. */
-export async function searchLocal(term, near, limit = 25) {
+export async function searchLocal(term, near, limit = 25, withinKm = 1e9) {
   const words = term.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 5);
   if (!words.length) return [];
   const phrase = words.join(' ').replace(/[%_\\]/g, (m) => '\\' + m);
-  const params = [near.lat, near.lng, phrase + '%', limit, '% ' + phrase + '%', '%| ' + phrase + '%'];
-  const conds = words.map((w, i) => { params.push(`%${w.replace(/[%_\\]/g, (m) => '\\' + m)}%`); return `name_search LIKE $${i + 7}`; });
+  const params = [near.lat, near.lng, phrase + '%', limit, '% ' + phrase + '%', '%| ' + phrase + '%', withinKm];
+  const conds = words.map((w, i) => { params.push(`%${w.replace(/[%_\\]/g, (m) => '\\' + m)}%`); return `name_search LIKE $${i + 8}`; });
   const { rows } = await query(
     `SELECT name, kind, address, lat, lng, ${DIST('$1::float8', '$2::float8')} AS km
-       FROM places WHERE ${conds.join(' AND ')}
+       FROM places WHERE ${conds.join(' AND ')} AND ${DIST('$1::float8', '$2::float8')} <= $7
       ORDER BY (name_search LIKE $3 OR name_search LIKE $5 OR name_search LIKE $6) DESC, km ASC LIMIT $4`, params);
   return rows.map((r) => ({ name: r.name, address: [r.name, r.address, placeArea(r)].filter(Boolean).join(', '), lat: r.lat, lng: r.lng, kind: r.kind, distance_km: round(r.km, 2), source: 'osm' }));
 }

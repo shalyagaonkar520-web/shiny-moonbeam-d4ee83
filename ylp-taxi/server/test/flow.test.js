@@ -403,6 +403,16 @@ test('places: every saved place is searchable, nearest and best match first; any
   assert.equal(st.body.total, 5);
   assert.equal(st.body.last_ok.total, 5);
 
+  // Search only shows places near the pickup (admin setting, default 20 km): never other towns.
+  assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40, search_radius_km: 5 })).status, 200);
+  r = await pub.get('/api/places/search?q=bus&lat=14.9651&lng=74.7105');
+  assert.deepEqual(r.body.places.map((p) => p.name), ['Yellapur Bus Stand'], 'Kirwatti (~9 km) is outside a 5 km search distance');
+  r = await pub.get('/api/places/search?q=bus&lat=15.3647&lng=75.1240');
+  assert.equal(r.body.places.length, 0, 'a Hubli pickup does not see Yellapur places');
+  assert.equal((await admin.get('/api/admin/service-area')).body.search_radius_km ?? (await admin.get('/api/admin/service-area')).body.area?.search_radius_km, 5);
+  assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40 })).status, 200, 'older clients without the field still save');
+  assert.equal((await admin.put('/api/admin/service-area', { mode: 'india', radius_km: 12, max_trip_km: 40, search_radius_km: 20 })).status, 200);
+
   // A place that is on no map: the customer types a name and drops a pin.
   const cust = await newCustomer('Manual', '9000000012');
   const own = { lat: 14.9750, lng: 74.7200, address: 'Hegde House, near Sri Gramadevi Temple' };

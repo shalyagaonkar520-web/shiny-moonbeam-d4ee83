@@ -68,15 +68,16 @@ export async function searchPlaces(q, near = config.center) {
   const term = q.trim().replace(/\s+/g, ' ').slice(0, 80);
   if (term.length < 2) return [];
   const area = serviceArea();
-  const key = `search3:${area.mode}:${area.radius_km}:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:` + term.toLowerCase();
+  const within = area.search_radius_km; // only places this close to the pickup (e.g. only Yellapur)
+  const key = `search4:${area.mode}:${area.radius_km}:${within}:${near.lat.toFixed(2)},${near.lng.toFixed(2)}:` + term.toLowerCase();
   const hit = await cacheGet(key);
   if (hit) return hit;
 
-  const local = await searchLocal(term, near, 25).catch((e) => { console.warn('[places] local search failed:', e.message); return []; });
+  const local = await searchLocal(term, near, 25, within).catch((e) => { console.warn('[places] local search failed:', e.message); return []; });
   let remote = [];
-  try { remote = await photonSearch(term, near); }
+  try { remote = await photonSearch(term, near, within); }
   catch {
-    try { remote = await nominatimSearch(term, near, area); } catch { remote = []; }
+    try { remote = await nominatimSearch(term, near, within); } catch { remote = []; }
   }
   const lower = term.toLowerCase();
   // Every word typed starts a word of the name -> best; the name merely contains it -> next; then nearest first.
@@ -92,6 +93,7 @@ export async function searchPlaces(q, near = config.center) {
   const out = [];
   for (const p of [...local, ...remote]) {
     if (!inServiceArea(p)) continue;
+    if (haversineKm(near, p) > within) continue; // never suggest other towns or cities
     const k = `${(p.name || '').toLowerCase()}|${p.lat.toFixed(3)}|${p.lng.toFixed(3)}`;
     if (seen.has(k)) continue;
     seen.add(k);
@@ -103,8 +105,14 @@ export async function searchPlaces(q, near = config.center) {
   return res;
 }
 
-async function photonSearch(term, near) {
-  const url = `${config.photonUrl}/api/?q=${encodeURIComponent(term)}&lat=${near.lat}&lon=${near.lng}&limit=15&location_bias_scale=0.2&zoom=12`;
+const boxAround = (p, km) => {
+  const dLat = km / 110.6, dLng = km / (111.32 * Math.cos((p.lat * Math.PI) / 180));
+  return { w: p.lng - dLng, s: p.lat - dLat, e: p.lng + dLng, n: p.lat + dLat };
+};
+
+async function photonSearch(term, near, within) {
+  const b = boxAround(near, within);
+  const url = `${config.photonUrl}/api/?q=${encodeURIComponent(term)}&lat=${near.lat}&lon=${near.lng}&limit=15&bbox=${b.w},${b.s},${b.e},${b.n}`;
   const res = await fetch(url, { headers: osmHeaders(), signal: AbortSignal.timeout(8000) });
   if (!res.ok) throw new Error(`Photon ${res.status}`);
   const j = await res.json();
@@ -118,15 +126,9 @@ async function photonSearch(term, near) {
     });
 }
 
-async function nominatimSearch(term, near, area) {
-  const { lat, lng } = config.center;
-  let where;
-  if (area.mode === 'radius') {
-    const d = area.radius_km / 111;
-    where = `&bounded=1&viewbox=${lng - d},${lat + d},${lng + d},${lat - d}`;
-  } else {
-    where = `&viewbox=${near.lng - 0.5},${near.lat + 0.5},${near.lng + 0.5},${near.lat - 0.5}`;
-  }
+async function nominatimSearch(term, near, within) {
+  const b = boxAround(near, within);
+  const where = `&bounded=1&viewbox=${b.w},${b.n},${b.e},${b.s}`;
   const arr = await nominatimFetch(`/search?format=jsonv2&limit=15${where}&countrycodes=in&q=${encodeURIComponent(term)}`);
   return arr.map((r) => ({ ...label(r), lat: +r.lat, lng: +r.lon, kind: r.type, source: 'nominatim' }));
 }
