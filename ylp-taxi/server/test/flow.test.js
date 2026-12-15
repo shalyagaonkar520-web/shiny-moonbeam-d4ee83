@@ -558,3 +558,11 @@ test('app lock: customers see coming soon; only admin-made IDs get in', async ()
   assert.ok((await query("SELECT 1 FROM audit_logs WHERE action = 'app.lock'")).rows.length >= 1);
   cust.close();
 });
+
+test('distance after a GPS gap uses the road distance only when it is believable', async () => {
+  const { gapStepKm } = await import('../src/rides.js');
+  assert.equal(gapStepKm(1.0, 120, 1.4), 1.4, 'winding road after 2 min without GPS: road km counted');
+  assert.equal(gapStepKm(1.0, 120, 0.8), 1.0, 'never less than the straight line');
+  assert.equal(gapStepKm(1.0, 120, 3.5), 1.0, 'a detour over 3× the straight line is not believed');
+  assert.equal(gapStepKm(1.0, 120, 0), 1.0);
+});

@@ -402,6 +402,15 @@ export async function recordDriverLocation(driver, lat, lng, accuracyM = null) {
  * The step is measured as a straight line between fixes sent every few seconds, so on a road it is
  * within about 1-3% of the true distance; long gaps without signal are counted as a straight line (less).
  */
+const GAP_SEC = 30, GAP_M = 250;
+/** Road distance for a gap, if believable: not shorter than the straight line, not over 3× it, not faster than GPS_MAX_KMH. */
+export function gapStepKm(straightKm, sec, roadKm) {
+  if (!(roadKm > 0)) return straightKm;
+  if (roadKm < straightKm || roadKm > straightKm * 3) return straightKm;
+  if ((roadKm / (sec / 3600)) > config.gpsMaxKmh) return straightKm;
+  return roadKm;
+}
+
 async function countDistance(bookingId, lat, lng, accuracyM) {
   const { rows: [t] } = await query('SELECT track_lat, track_lng, track_at, travelled_km FROM bookings WHERE id = $1', [bookingId]);
   const travelled = Number(t?.travelled_km || 0);
@@ -414,9 +423,19 @@ async function countDistance(bookingId, lat, lng, accuracyM) {
   if (m < config.gpsMinStepM) return { counted: false, travelled };
   const sec = Math.max(1, (Date.now() - new Date(t.track_at)) / 1000);
   if (sec < 30 && (m / sec) * 3.6 > config.gpsMaxKmh) return { counted: false, travelled };
+  // After a long gap (screen off, no signal in the forest or ghats) a straight line is shorter than the road:
+  // use the road distance between the two points when the routing service knows it.
+  let stepKm = m / 1000;
+  if (sec > GAP_SEC && m > GAP_M) {
+    try {
+      const r = await route({ lat: t.track_lat, lng: t.track_lng }, { lat, lng });
+      if (r.source === 'osrm') stepKm = gapStepKm(stepKm, sec, r.distanceKm);
+    } catch { /* keep the straight line */ }
+  }
+  // Only count from the point we measured from (two updates arriving together must not both add the same step).
   const { rows: [u] } = await query(
     `UPDATE bookings SET travelled_km = travelled_km + $2, track_lat = $3, track_lng = $4, track_at = now()
-      WHERE id = $1 AND status = 'RIDE_IN_PROGRESS' RETURNING travelled_km`, [bookingId, m / 1000, lat, lng]);
+      WHERE id = $1 AND status = 'RIDE_IN_PROGRESS' AND track_lat = $5 AND track_lng = $6 RETURNING travelled_km`, [bookingId, stepKm, lat, lng, t.track_lat, t.track_lng]);
   return { counted: !!u, travelled: u ? Number(u.travelled_km) : travelled };
 }
 

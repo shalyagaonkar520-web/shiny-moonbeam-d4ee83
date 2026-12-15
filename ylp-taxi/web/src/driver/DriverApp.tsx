@@ -93,6 +93,22 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
 
   // ---- alert while a request is waiting ----
   const pending = st && st.driver.is_online && !st.active ? st.requests : [];
+
+  // Keep the screen on during a ride: if the phone sleeps, the browser stops GPS and km are missed.
+  const rideOn = !!st?.active;
+  useEffect(() => {
+    if (!rideOn || !('wakeLock' in navigator)) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let gone = false;
+    const grab = async () => {
+      try { if (!gone && document.visibilityState === 'visible') lock = await (navigator as unknown as { wakeLock: { request: (t: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock.request('screen'); }
+      catch { /* battery saver or not allowed: the ride still works */ }
+    };
+    grab();
+    const onVis = () => { if (document.visibilityState === 'visible') grab(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { gone = true; document.removeEventListener('visibilitychange', onVis); lock?.release().catch(() => {}); };
+  }, [rideOn]);
   const top = pending[0];
   useEffect(() => {
     if (top) { startAlarm(); systemNotify('🛵 New YLP TAXI ride', `${top.pickup.address} → ${top.drop.address} · ${rupees(top.fare)}`); }
@@ -323,7 +339,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatL
         {b.status === 'RIDE_IN_PROGRESS' && (
           <div className="space-y-1">
             <Meter km={travelled} breakdown={b.fare_breakdown} />
-            <p className="text-[11px] text-gray-500 text-center">Counted from GPS since pickup · planned {b.distance_km} km · keep this screen open</p>
+            <p className="text-[11px] text-gray-500 text-center">Counted from GPS since pickup · planned {b.distance_km} km · the screen stays on during the ride</p>
           </div>
         )}
         {b.status === 'RIDE_IN_PROGRESS' && <Button kind="danger" disabled={busy} onClick={() => { if (window.confirm('Complete this ride?')) act(`/driver/bookings/${b.id}/complete`); }}>COMPLETE RIDE</Button>}
