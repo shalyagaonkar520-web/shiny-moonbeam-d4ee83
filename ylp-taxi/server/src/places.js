@@ -144,6 +144,7 @@ async function doSync(reason) {
 
     // Every tile is in: drop places that have disappeared from OpenStreetMap, and count by type.
     await query('DELETE FROM places WHERE updated_at < $1', [progress.startedAt]);
+    await query("DELETE FROM geo_cache WHERE key LIKE 'search%'"); // old search answers are out of date
     const { rows: kinds } = await query("SELECT split_part(kind, '=', 1) AS g, count(*)::int AS n FROM places GROUP BY 1");
     const byKind = Object.fromEntries(kinds.map((k) => [k.g, k.n]));
     const total = kinds.reduce((a, k) => a + k.n, 0);
