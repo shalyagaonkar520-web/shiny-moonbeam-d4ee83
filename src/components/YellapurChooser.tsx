@@ -12,7 +12,7 @@ const CHOSEN_KEY = 'mintoo_yellapur_choice';
  * in Vercel once it is deployed. Until then the Taxi side says "opening soon"
  * instead of sending people to a page that does not exist.
  */
-const TAXI_URL: string = (import.meta.env.VITE_TAXI_URL as string | undefined)?.trim() || '';
+const TAXI_URL: string = (import.meta.env.VITE_TAXI_URL as string | undefined)?.trim() || 'https://taxi.momsmagic.shop/';
 
 /** Locked for now: Taxi shows COMING SOON and opens nothing, even if VITE_TAXI_URL is set. Set to false to launch. */
 const TAXI_LOCKED = true;
