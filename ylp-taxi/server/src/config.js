@@ -41,6 +41,8 @@ export const config = {
   center: { lat: num('SERVICE_CENTER_LAT', 14.9651), lng: num('SERVICE_CENTER_LNG', 74.7105) },
   serviceRadiusKm: num('SERVICE_RADIUS_KM', 12),
   maxTripKm: num('MAX_TRIP_KM', 40),
+  bookRatePer10Min: num('BOOK_RATE_PER_10MIN', 8), // new bookings per 10 minutes per address
+  geoRatePerMin: num('GEO_RATE_PER_MIN', 60), // place search / quote requests per minute per address
   townQuery: str('TOWN_QUERY', 'Yellapur, Uttara Kannada, Karnataka'),
 
   // OpenStreetMap services. The public servers are for light use only.

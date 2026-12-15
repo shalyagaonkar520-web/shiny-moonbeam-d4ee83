@@ -9,6 +9,7 @@ import { currentFareSettings } from '../fare.js';
 import { emitAll } from '../realtime.js';
 import { config } from '../config.js';
 import { serviceArea, saveArea, publicArea } from '../area.js';
+import { rideRules, saveRules } from '../rules.js';
 
 export const adminRouter = express.Router();
 adminRouter.use(requireReady('admin'));
@@ -75,6 +76,20 @@ adminRouter.put('/service-area', wrap(async (req, res) => {
   await audit(req, 'service_area.update', 'service_area_settings', area.id, b.data);
   emitAll('area:update', publicArea());
   res.json({ area });
+}));
+
+// ---- ride rules (location checks) ----------------------------------------------
+adminRouter.get('/ride-rules', wrap(async (_req, res) => res.json({ rules: rideRules() })));
+
+const metres = z.number().int().min(50).max(50000);
+const rulesBody = z.object({ otp_near_required: z.boolean(), otp_near_m: metres, complete_near_required: z.boolean(), complete_near_m: metres });
+adminRouter.put('/ride-rules', wrap(async (req, res) => {
+  const b = rulesBody.safeParse(req.body);
+  if (!b.success) throw new HttpError(400, 'Distances must be whole metres from 50 to 50000.');
+  const rules = await saveRules(b.data, req.user.id);
+  await audit(req, 'ride_rules.update', 'ride_rules_settings', rules.id, b.data);
+  emitAll('rules:update', rideRules());
+  res.json({ rules });
 }));
 
 // ---- bookings ---------------------------------------------------------------------------

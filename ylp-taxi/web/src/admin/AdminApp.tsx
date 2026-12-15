@@ -8,7 +8,8 @@ import { Button, Card, ErrorText, Field, Logo, StatusBadge } from '../common/ui'
 type Stats = { total_bookings: number; active_rides: number; completed_rides: number; cancelled_rides: number; unanswered: number; total_fare_recorded: number; drivers: number; online_drivers: number; available_drivers: number };
 type Driver = { id: number; email: string; name: string; phone: string; active: boolean; must_change_password: boolean; is_online: boolean; on_ride: boolean; location: (LatLng & { at: string }) | null; vehicle: { type: string; make_model: string; plate: string; color: string } | null };
 type Fare = { base_fare: number; min_fare: number; per_km: number; waiting_per_min: number; free_wait_minutes: number; additional_charge: number; additional_label: string; created_at?: string };
-type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'audit';
+type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'rules' | 'audit';
+type Rules = { otp_near_required: boolean; otp_near_m: number; complete_near_required: boolean; complete_near_m: number };
 type Area = { mode: 'india' | 'radius'; radius_km: number; max_trip_km: number };
 
 export default function AdminApp() {
@@ -56,9 +57,9 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         <p className="text-[11px] text-gray-500 -mt-2">*Sum of final fares drivers recorded on completed rides. Collected in cash/UPI by drivers, not verified revenue.</p>
 
         <nav className="flex gap-2 overflow-x-auto pb-1">
-          {(['bookings', 'live', 'drivers', 'fares', 'area', 'audit'] as Tab[]).map((t) => (
+          {(['bookings', 'live', 'drivers', 'fares', 'area', 'rules', 'audit'] as Tab[]).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-2 text-sm font-bold capitalize whitespace-nowrap cursor-pointer ${tab === t ? 'bg-ink text-white' : 'bg-white border border-gray-200'}`}>
-              {t === 'live' ? 'Live map' : t === 'fares' ? 'Fare settings' : t === 'area' ? 'Service area' : t === 'audit' ? 'Audit log' : t}
+              {t === 'live' ? 'Live map' : t === 'fares' ? 'Fare settings' : t === 'area' ? 'Service area' : t === 'rules' ? 'Ride rules' : t === 'audit' ? 'Audit log' : t}
             </button>
           ))}
         </nav>
@@ -68,6 +69,7 @@ function Panel({ user, logout }: { user: StaffUser; logout: () => void }) {
         {tab === 'drivers' && <Drivers tick={tick} />}
         {tab === 'fares' && <Fares />}
         {tab === 'area' && <ServiceArea />}
+        {tab === 'rules' && <RideRules />}
         {tab === 'audit' && <Audit />}
       </main>
     </div>
@@ -379,6 +381,56 @@ function ServiceArea() {
         )}
         <div className="space-y-2"><ErrorText msg={err} />{msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}</div>
         <Button type="submit" kind="dark">SAVE SERVICE AREA</Button>
+      </form>
+    </Card>
+  );
+}
+
+function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}
+      className={`relative inline-flex h-8 w-14 shrink-0 items-center rounded-full transition-colors cursor-pointer ${on ? 'bg-green-600' : 'bg-gray-300'}`}>
+      <span className={`inline-block h-6 w-6 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-7' : 'translate-x-1'}`} />
+    </button>
+  );
+}
+
+function RideRules() {
+  const [r, setR] = useState<Rules | null>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { api<{ rules: Rules }>('/admin/ride-rules').then((x) => setR(x.rules)).catch(() => setErr('Could not load the ride rules.')); }, []);
+  if (!r) return <Card className="p-6 text-gray-500">{err || 'Loading…'}</Card>;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMsg(null); setErr(null);
+    try {
+      const x = await api<{ rules: Rules }>('/admin/ride-rules', { method: 'PUT', body: {
+        otp_near_required: r.otp_near_required, otp_near_m: Math.round(Number(r.otp_near_m)),
+        complete_near_required: r.complete_near_required, complete_near_m: Math.round(Number(r.complete_near_m)) } });
+      setR(x.rules); setMsg('Saved. Rides use these rules straight away.');
+    } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not save.'); }
+  };
+  const metres = (k: 'otp_near_m' | 'complete_near_m') => (e: React.ChangeEvent<HTMLInputElement>) =>
+    setR({ ...r, [k]: e.target.value === '' ? ('' as unknown as number) : Number(e.target.value) });
+  const row = (title: string, sub: string, onKey: 'otp_near_required' | 'complete_near_required', mKey: 'otp_near_m' | 'complete_near_m', mLabel: string) => (
+    <div className={`rounded-2xl border-2 p-4 space-y-3 ${r[onKey] ? 'border-ink' : 'border-gray-200'}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div><p className="font-bold">{title}</p><p className="text-sm text-gray-600">{sub}</p></div>
+        <Toggle on={r[onKey]} onChange={(v) => setR({ ...r, [onKey]: v })} label={title} />
+      </div>
+      <p className={`text-xs font-black ${r[onKey] ? 'text-green-700' : 'text-gray-500'}`}>{r[onKey] ? 'ON' : 'OFF: the driver can do this from anywhere'}</p>
+      {r[onKey] && <Field label={mLabel} type="number" min={50} max={50000} step="10" value={r[mKey]} onChange={metres(mKey)} required />}
+    </div>
+  );
+  return (
+    <Card className="p-4 sm:p-6 max-w-2xl">
+      <form onSubmit={save} className="space-y-3">
+        <p className="text-sm text-gray-600">Location checks on the driver. Switch them off if GPS is unreliable or for testing.</p>
+        {row('OTP only near the customer', 'The driver can enter the pickup OTP only when close to the pickup point.', 'otp_near_required', 'otp_near_m', 'How close to the pickup (metres)')}
+        {row('Complete ride only near the destination', 'The driver can press COMPLETE RIDE only when close to the drop point.', 'complete_near_required', 'complete_near_m', 'How close to the destination (metres)')}
+        <div className="space-y-2"><ErrorText msg={err} />{msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}</div>
+        <Button type="submit" kind="dark">SAVE RIDE RULES</Button>
       </form>
     </Card>
   );

@@ -5,6 +5,7 @@ import { currentFareSettings, calcFare, calcWaiting } from './fare.js';
 import { newOtp, otpHash, otpMatches, otpEncrypt, otpDecrypt } from './otp.js';
 import { route } from './geo.js';
 import { assertInArea, serviceArea } from './area.js';
+import { rideRules } from './rules.js';
 import { emitTo } from './realtime.js';
 import { notifyBoth } from './telegram.js';
 
@@ -239,12 +240,10 @@ export async function verifyPickupOtp(driver, bookingId, code) {
     if (new Date(o.expires_at) < new Date()) return { error: new HttpError(410, 'This code has expired. Ask the customer to generate a new one.', 'otp_expired') };
     if (o.attempts >= config.otpMaxAttempts) return { error: new HttpError(429, 'Too many wrong codes. Ask the customer to generate a new one.', 'otp_locked') };
 
-    if (config.pickupRadiusM > 0) {
-      const d = (await db.query('SELECT last_lat, last_lng, last_seen_at FROM drivers WHERE id = $1', [driver.id])).rows[0];
-      const fresh = d?.last_lat != null && d.last_seen_at && Date.now() - new Date(d.last_seen_at) < config.driverStaleSec * 1000;
-      if (!fresh) return { error: new HttpError(409, 'Turn on location so we can confirm you are at the pickup.', 'no_location') };
-      const m = haversineKm({ lat: d.last_lat, lng: d.last_lng }, { lat: b.pickup_lat, lng: b.pickup_lng }) * 1000;
-      if (m > config.pickupRadiusM) return { error: new HttpError(409, `You are ${Math.round(m)} m from the pickup. Reach the customer first.`, 'too_far_from_pickup') };
+    const rules = rideRules();
+    if (rules.otp_near_required) {
+      const err = await farFrom(db, driver, { lat: b.pickup_lat, lng: b.pickup_lng }, rules.otp_near_m, 'pickup', 'Reach the customer first.');
+      if (err) return { error: err };
     }
 
     if (!otpMatches(bookingId, String(code), o.otp_hash)) {
@@ -265,9 +264,24 @@ export async function verifyPickupOtp(driver, bookingId, code) {
   return b;
 }
 
+/** Error if the driver's last known spot is more than maxM metres from `target`, or unknown. */
+async function farFrom(db, driver, target, maxM, placeName, hint) {
+  const d = (await db.query('SELECT last_lat, last_lng, last_seen_at FROM drivers WHERE id = $1', [driver.id])).rows[0];
+  const fresh = d?.last_lat != null && d.last_seen_at && Date.now() - new Date(d.last_seen_at) < config.driverStaleSec * 1000;
+  if (!fresh) return new HttpError(409, `Turn on location so we can confirm you are at the ${placeName}.`, 'no_location');
+  const m = haversineKm({ lat: d.last_lat, lng: d.last_lng }, target) * 1000;
+  if (m > maxM) return new HttpError(409, `You are ${Math.round(m)} m from the ${placeName}. ${hint}`, `too_far_from_${placeName}`);
+  return null;
+}
+
 export async function completeRide(driver, bookingId) {
-  await tx(async (db) => {
+  const outcome = await tx(async (db) => {
     const b = await ownRide(db, driver, bookingId, 'RIDE_IN_PROGRESS');
+    const rules = rideRules();
+    if (rules.complete_near_required) {
+      const err = await farFrom(db, driver, { lat: b.drop_lat, lng: b.drop_lng }, rules.complete_near_m, 'destination', 'Reach the destination first.');
+      if (err) return { error: err };
+    }
     const settings = (await db.query('SELECT * FROM fare_settings WHERE id = $1', [b.fare_settings_id])).rows[0];
     const now = new Date();
     const waiting = calcWaiting(settings, b.arrived_at, b.picked_up_at);
@@ -278,7 +292,9 @@ export async function completeRide(driver, bookingId) {
       completed_at: now, waiting_charge: waiting, final_fare: Math.round(b.fare + waiting),
       actual_distance_km: pts.length > 1 ? round(km) : null,
     });
+    return { ok: true };
   });
+  if (outcome.error) throw outcome.error;
   const b = await publish(bookingId);
   notifyBoth(`🏁 RIDE COMPLETED\n\nBooking ID: #${b.code}\nDriver: ${b.driver_name}\nFinal fare: ${money(b.final_fare)}`, bookingId);
   return b;

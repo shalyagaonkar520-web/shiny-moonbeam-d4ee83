@@ -10,6 +10,8 @@ process.env.NOMINATIM_URL = 'http://127.0.0.1:9';
 process.env.PICKUP_RADIUS_M = '500';
 process.env.SEARCH_TIMEOUT_SEC = '180';
 process.env.OTP_MAX_ATTEMPTS = '3';
+process.env.GEO_RATE_PER_MIN = '1000';
+process.env.BOOK_RATE_PER_10MIN = '1000';
 process.env.BOOTSTRAP_ADMIN_EMAIL = 'admin@test.local';
 process.env.BOOTSTRAP_ADMIN_PASSWORD = 'Boot1234';
 process.env.BOOTSTRAP_DRIVER_EMAIL = 'driver@test.local';
@@ -246,7 +248,59 @@ test('OTP: locks after too many wrong tries; the customer can make a new one', a
   const fresh = regen.body.booking.otp;
   assert.match(fresh, /^\d{4}$/);
   assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: fresh })).status, 200);
-  await driver.post(`/api/driver/bookings/${bk.id}/complete`);
+  await driver.post('/api/driver/location', { lat: DROP.lat, lng: DROP.lng });
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/complete`)).status, 200);
+  driver.close(); cust.close();
+});
+
+test('ride rules: the admin switches the OTP and completion location checks on and off', async () => {
+  const admin = new Client(base);
+  assert.equal((await admin.post('/api/auth/login', { email: 'admin@test.local', password: 'Admin2024x' })).status, 200);
+  const { c: driver } = await staff('driver@test.local', 'Driver2024x');
+  await driver.post('/api/driver/online', { online: true });
+  const FAR = { lat: 14.9400, lng: 74.6900 }; // ~3.6 km from the pickup, ~6 km from the drop
+
+  // Both checks are on by default.
+  const def = await admin.get('/api/admin/ride-rules');
+  assert.equal(def.status, 200);
+  assert.equal(def.body.rules.otp_near_required, true);
+  assert.equal(def.body.rules.complete_near_required, true);
+
+  // Only the admin may change them; bad values are refused.
+  assert.equal((await driver.put('/api/admin/ride-rules', { otp_near_required: false, otp_near_m: 500, complete_near_required: false, complete_near_m: 500 })).status, 403);
+  assert.equal((await admin.put('/api/admin/ride-rules', { otp_near_required: true, otp_near_m: 10, complete_near_required: true, complete_near_m: 500 })).status, 400);
+
+  // ON: far from the pickup the OTP is refused; far from the drop completion is refused.
+  await driver.post('/api/driver/location', FAR);
+  const cust = await newCustomer('Rules', '9000000011');
+  let bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/start`);
+  let r = await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'too_far_from_pickup');
+
+  // OFF: the same driver, still far away, can verify and then complete.
+  assert.equal((await admin.put('/api/admin/ride-rules', { otp_near_required: false, otp_near_m: 500, complete_near_required: true, complete_near_m: 500 })).status, 200);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 200);
+  r = await driver.post(`/api/driver/bookings/${bk.id}/complete`);
+  assert.equal(r.status, 409);
+  assert.equal(r.body.code, 'too_far_from_destination');
+  // A wider distance counts too: 10 km covers the driver's spot (~6 km away).
+  assert.equal((await admin.put('/api/admin/ride-rules', { otp_near_required: false, otp_near_m: 500, complete_near_required: true, complete_near_m: 10000 })).status, 200);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/complete`)).status, 200);
+
+  // Both OFF: a full ride from far away.
+  assert.equal((await admin.put('/api/admin/ride-rules', { otp_near_required: false, otp_near_m: 500, complete_near_required: false, complete_near_m: 500 })).status, 200);
+  bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/start`);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 200);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/complete`)).status, 200);
+
+  // Back to the defaults for the other tests.
+  assert.equal((await admin.put('/api/admin/ride-rules', { otp_near_required: true, otp_near_m: 500, complete_near_required: true, complete_near_m: 500 })).status, 200);
+  assert.ok((await query("SELECT 1 FROM audit_logs WHERE action = 'ride_rules.update'")).rows.length >= 1);
   driver.close(); cust.close();
 });
 

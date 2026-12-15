@@ -85,7 +85,9 @@ The browser test needs Playwright with Chromium (`npx playwright install chromiu
 | `ROUTING_URL` | production | your OSRM server (the default public demo is for testing only) |
 | `TILE_URL` | heavy use | a tile provider (the default OSM server is for light use only) |
 | `TEST_MODE` | | `true` = TEST MODE badge; Telegram messages are printed if no bot is set |
-| `PICKUP_RADIUS_M`, `SEARCH_TIMEOUT_SEC`, `OTP_TTL_MIN`, `OTP_MAX_ATTEMPTS` | | ride rules (defaults in `.env.example`) |
+| `SEARCH_TIMEOUT_SEC`, `OTP_TTL_MIN`, `OTP_MAX_ATTEMPTS` | | ride rules (defaults in `.env.example`) |
+| `GEO_RATE_PER_MIN`, `BOOK_RATE_PER_10MIN` | | per-address limits on quotes/place search (60) and new bookings (8) |
+| — | | **Admin → Ride rules**: "OTP only near the customer" and "Complete ride only near the destination", each on/off with a distance in metres (both on, 500 m, by default). `PICKUP_RADIUS_M` is no longer used. |
 | `SERVICE_RADIUS_KM`, `MAX_TRIP_KM` | | only the starting values; the service area and longest trip are set in **Admin → Service area** (default: all over India, trips up to 40 km) |
 
 Passwords, tokens and secrets live only in `.env` / the server environment. Nothing secret is in the web app or the repository.
@@ -153,6 +155,7 @@ All JSON. Staff and customer identity are cookies set by the server.
 | POST | `/api/driver/bookings/:id/accept` `reject` `start` `verify-otp {otp}` `complete` `cancel` | driver | ride actions |
 | GET | `/api/admin/stats` | admin | dashboard numbers |
 | GET/PUT | `/api/admin/fare` | admin | fare settings |
+| GET/PUT | `/api/admin/ride-rules` | admin | location checks for the pickup OTP and for completing a ride (on/off + metres) |
 | GET/PUT | `/api/admin/service-area` | admin | where bookings are allowed: `india`, or `radius` km around Yellapur; plus the longest trip |
 | GET | `/api/admin/bookings?filter=all\|active\|completed\|cancelled` | admin | bookings |
 | GET | `/api/admin/bookings/:id`, POST `…/cancel` | admin | detail with timeline, cancel |

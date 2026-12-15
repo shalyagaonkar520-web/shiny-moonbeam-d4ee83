@@ -157,7 +157,11 @@ try {
   step(13, 'Ride changes to In Progress on both screens');
 
   // 14, 15. Destination + complete
-  await driver.ctx.setGeolocation({ latitude: 14.9720, longitude: 74.7200 });
+  // Drive to the drop point the customer actually chose (the server checks the driver is near it).
+  const drop = await c.evaluate(async () => (await (await fetch('/api/customer/bookings/active')).json()).booking.drop);
+  await driver.ctx.setGeolocation({ latitude: (drop.lat + 14.9651) / 2, longitude: (drop.lng + 74.7105) / 2 });
+  await d.waitForTimeout(1200);
+  await driver.ctx.setGeolocation({ latitude: drop.lat, longitude: drop.lng });
   await d.waitForTimeout(1500);
   step(14, 'Driver reaches the destination');
   await d.getByRole('button', { name: 'COMPLETE RIDE' }).click();
@@ -193,6 +197,26 @@ try {
   if (latest.per_km !== 25) throw new Error('fare not saved');
   await shot(a, '09-admin-fares');
   console.log('✔ extra: admin fare change saved and audited');
+
+  // Extra: admin switches the OTP location check off and the completion check stays on.
+  await a.getByRole('button', { name: 'Ride rules' }).click();
+  await a.getByRole('switch', { name: 'OTP only near the customer' }).click();
+  await a.getByLabel('How close to the destination (metres)').fill('800');
+  await a.getByRole('button', { name: 'SAVE RIDE RULES' }).click();
+  await a.getByText('Saved. Rides use these rules').waitFor();
+  const rr = (await query('SELECT otp_near_required, complete_near_required, complete_near_m FROM ride_rules_settings ORDER BY id DESC LIMIT 1')).rows[0];
+  if (rr.otp_near_required !== false || rr.complete_near_required !== true || rr.complete_near_m !== 800) throw new Error('ride rules not saved: ' + JSON.stringify(rr));
+  await shot(a, '10-admin-ride-rules');
+  console.log('✔ extra: admin ride rules switched and saved');
+
+  // Extra: admin limits the service area to a radius around Yellapur.
+  await a.getByRole('button', { name: 'Service area' }).click();
+  await a.getByText('Around Yellapur').click();
+  await a.getByRole('button', { name: '25 km' }).click();
+  await a.getByRole('button', { name: 'SAVE SERVICE AREA' }).click();
+  await a.getByText('Saved. Bookings are open within 25 km').waitFor();
+  await shot(a, '11-admin-service-area');
+  console.log('✔ extra: admin service area set to 25 km');
 } catch (e) {
   failed = e;
   console.error('✖ FAILED:', e.message);

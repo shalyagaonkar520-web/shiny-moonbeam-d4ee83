@@ -11,7 +11,7 @@ import { publicArea } from '../area.js';
 
 export const publicRouter = express.Router();
 
-const geoLimit = rateLimit({ windowMs: 60_000, limit: 60, standardHeaders: true, legacyHeaders: false });
+const geoLimit = rateLimit({ windowMs: 60_000, limit: config.geoRatePerMin, standardHeaders: true, legacyHeaders: false });
 const point = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 
 publicRouter.get('/config', wrap(async (_req, res) => {

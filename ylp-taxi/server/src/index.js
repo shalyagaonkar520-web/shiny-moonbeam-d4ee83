@@ -2,6 +2,7 @@ import http from 'node:http';
 import { config } from './config.js';
 import { initPool, migrate, getPool } from './db.js';
 import { loadArea } from './area.js';
+import { loadRules } from './rules.js';
 import { seedBootstrap } from './seed.js';
 import { createApp } from './app.js';
 import { initRealtime } from './realtime.js';
@@ -21,6 +22,7 @@ export async function start({ port = config.port, databaseUrl = config.databaseU
   const ran = await migrate();
   if (ran.length) console.log('[db] migrations applied:', ran.join(', '));
   await loadArea();
+  await loadRules();
   const made = await seedBootstrap();
   if (made.length) console.log(`[seed] created ${made.join(' and ')} account(s); password must be changed at first login`);
 
