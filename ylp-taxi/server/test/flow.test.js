@@ -16,6 +16,7 @@ process.env.OTP_MAX_ATTEMPTS = '3';
 process.env.GEO_RATE_PER_MIN = '1000';
 process.env.BOOK_RATE_PER_10MIN = '1000';
 process.env.ACCESS_RATE_PER_10MIN = '1000';
+process.env.LOGIN_RATE_PER_15MIN = '1000';
 process.env.BOOTSTRAP_ADMIN_EMAIL = 'admin@test.local';
 process.env.BOOTSTRAP_ADMIN_PASSWORD = 'Boot1234';
 process.env.BOOTSTRAP_DRIVER_EMAIL = 'driver@test.local';
@@ -594,6 +595,73 @@ test('readings queued offline by the app count in order; an older reading never 
   assert.ok(Math.abs(ok.body.travelled_km - 6 * 0.1106) < 0.02);
   await query("UPDATE bookings SET status = 'CANCELLED' WHERE id = $1", [bk.id]); // free the rider for the next test
   driver.close(); cust.close();
+});
+
+test('more requests show during a ride; the next ride is queued, and only one can be under way', async () => {
+  const { c: d } = await staff('driver@test.local', 'Driver2024x');
+  await d.post('/api/driver/online', { online: true });
+  await d.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 5 });
+  const sd = await d.connect();
+  const custs = [];
+  for (let i = 0; i < 4; i++) custs.push(await newCustomer('Multi' + i, '900000003' + i));
+  const book = async (c) => (await c.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  const p = (b, a, body) => d.post(`/api/driver/bookings/${b.id}/${a}`, body);
+  const state = async () => (await d.get('/api/driver/state')).body;
+  const see = async (i, b) => (await custs[i].get(`/api/customer/bookings/${b.id}`)).body.booking;
+
+  const a = await book(custs[0]);
+  assert.equal((await p(a, 'accept')).status, 200);
+  await p(a, 'start');
+  assert.equal((await p(a, 'verify-otp', { otp: a.otp })).status, 200);
+
+  // On a ride: new requests still arrive live and are listed.
+  const live = sd.waitFor('ride:new', (x) => x.id !== a.id, 4000);
+  const b = await book(custs[1]);
+  assert.equal((await live).id, b.id);
+  const c = await book(custs[2]);
+  const e = await book(custs[3]);
+  let s = await state();
+  assert.equal(s.active.id, a.id);
+  for (const x of [b, c, e]) assert.ok(s.requests.some((r) => r.id === x.id));
+
+  // Accept two as next; a fourth ride at once is refused.
+  assert.equal((await p(b, 'accept')).status, 200);
+  assert.equal((await p(c, 'accept')).status, 200);
+  const full = await p(e, 'accept');
+  assert.equal(full.status, 409);
+  assert.equal(full.body.code, 'driver_busy');
+  s = await state();
+  assert.equal(s.active.id, a.id);
+  assert.deepEqual(s.next.map((r) => r.id), [b.id, c.id]);
+  let v = await see(1, b);
+  assert.equal(v.queued, true);
+  assert.equal(v.driver.location, null, 'no live position while carrying someone else');
+  assert.equal((await p(b, 'start')).status, 409, 'only one ride under way');
+
+  // Being at the next customer's pickup during this ride does not start their waiting time.
+  const loc = await d.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 5 });
+  assert.equal(loc.body.booking_id, a.id);
+  assert.equal((await see(1, b)).arrived_at, null);
+
+  // Finish the first: the next one becomes current and its customer is told.
+  const sc = await custs[1].connect();
+  const told = sc.waitFor('booking:update', (x) => x.id === b.id && x.queued === false, 4000);
+  await query("UPDATE drivers SET last_lat = $1, last_lng = $2, last_seen_at = now() WHERE id = (SELECT driver_id FROM bookings WHERE id = $3)", [DROP.lat, DROP.lng, a.id]);
+  const done = await p(a, 'complete');
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  assert.ok((await told).driver.location);
+  s = await state();
+  assert.equal(s.active.id, b.id);
+  assert.deepEqual(s.next.map((r) => r.id), [c.id]);
+
+  // The current customer cancels: the one after moves up.
+  assert.equal((await custs[1].post(`/api/customer/bookings/${b.id}/cancel`)).status, 200);
+  s = await state();
+  assert.equal(s.active.id, c.id);
+  assert.equal((await see(2, c)).queued, false);
+  assert.equal((await p(c, 'start')).status, 200);
+  await query("UPDATE bookings SET status = 'CANCELLED' WHERE id = ANY($1)", [[c.id, e.id]]);
+  [d, ...custs].forEach((x) => x.close());
 });
 
 test('a rider who cancels before pickup passes the ride to the other riders; the customer keeps it', async () => {

@@ -43,6 +43,7 @@ export const config = {
   serviceRadiusKm: num('SERVICE_RADIUS_KM', 12),
   maxTripKm: num('MAX_TRIP_KM', 40),
   accessRatePer10Min: num('ACCESS_RATE_PER_10MIN', 10),
+  loginRatePer15Min: num('LOGIN_RATE_PER_15MIN', 20),
   bookRatePer10Min: num('BOOK_RATE_PER_10MIN', 8), // new bookings per 10 minutes per address
   geoRatePerMin: num('GEO_RATE_PER_MIN', 60), // place search / quote requests per minute per address
   townQuery: str('TOWN_QUERY', 'Yellapur, Uttara Kannada, Karnataka'),

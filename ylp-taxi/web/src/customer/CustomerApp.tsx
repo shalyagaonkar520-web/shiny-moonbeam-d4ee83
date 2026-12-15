@@ -67,6 +67,7 @@ export default function CustomerApp() {
     if (!customer) return;
     const s = getSocket();
     const seen = new Map<string, string>();
+    const wasQueued = new Set<string>();
     const onUpdate = (b: Booking) => {
       const before = seen.get(b.id);
       seen.set(b.id, b.status);
@@ -75,7 +76,13 @@ export default function CustomerApp() {
         setToast('Your rider had to cancel. Finding another rider near you…');
       }
       setBooking((cur) => (cur && cur.id !== b.id && LIVE.includes(cur.status) ? cur : b));
-      if (b.status === 'DRIVER_ACCEPTED') {
+      if (b.queued) wasQueued.add(b.id);
+      else if (wasQueued.delete(b.id) && ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status)) {
+        setFit((f) => f + 1);
+        setToast('Your rider is free now and coming to you.');
+      }
+      // Once per acceptance: the same ride is sent again when the rider's earlier ride ends.
+      if (b.status === 'DRIVER_ACCEPTED' && before !== 'DRIVER_ACCEPTED') {
         setFit((f) => f + 1);
         setAcceptedPop((cur) => cur ?? (b.driver?.name || 'Your rider'));
         try { navigator.vibrate?.([200, 100, 200]); } catch { /* not supported */ }
@@ -246,7 +253,7 @@ export default function CustomerApp() {
           <div className="ylp-pop w-full max-w-sm rounded-[28px] bg-white p-6 text-center shadow-2xl">
             <div className="mx-auto w-20 h-20 rounded-full bg-green-600 text-white grid place-items-center text-4xl" aria-hidden>✓</div>
             <p className="mt-4 text-2xl font-black">Rider accepted!</p>
-            <p className="mt-1 text-gray-600"><b>{acceptedPop}</b> is coming to your pickup on a 🛵 scooter.</p>
+            <p className="mt-1 text-gray-600"><b>{acceptedPop}</b> {booking?.queued ? 'is finishing another ride, then comes to your pickup.' : 'is coming to your pickup on a 🛵 scooter.'}</p>
             <button onClick={() => setAcceptedPop(null)} className="mt-5 w-full rounded-2xl bg-ylp py-3.5 text-lg font-black cursor-pointer">OK, SHOW ME</button>
           </div>
         </div>
@@ -461,7 +468,7 @@ function RideCard({ booking: b, live, roadKm, onUpdate, onNew }: { booking: Book
     return (
       <Card className="p-5 space-y-4">
         <div className="text-center">
-          <p className="text-xs font-black text-green-700 tracking-wider">{b.arrived_at ? 'YOUR RIDER HAS ARRIVED' : 'YOUR RIDER IS COMING'}</p>
+          <p className="text-xs font-black text-green-700 tracking-wider">{b.arrived_at ? 'YOUR RIDER HAS ARRIVED' : b.queued ? 'RIDER BOOKED · YOU ARE NEXT' : 'YOUR RIDER IS COMING'}</p>
           <p className="text-sm text-gray-500">Booking #{b.code}</p>
         </div>
         {d && (
@@ -473,11 +480,13 @@ function RideCard({ booking: b, live, roadKm, onUpdate, onNew }: { booking: Book
             </div>
           </div>
         )}
+        {b.queued ? <p className="rounded-2xl bg-ylp/30 border-2 border-ylp p-3 text-center text-sm font-bold">Your rider is finishing another ride, then comes straight to you. Live location starts then.</p> : <>
         <div className="grid grid-cols-2 gap-2 text-center">
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">RIDER IS</p><p className="font-black">{dist != null ? `${dist} km` : 'Locating…'}</p></div>
           <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">ARRIVES IN</p><p className="font-black">{eta != null ? `${eta} min` : '–'}</p></div>
         </div>
         <p className={`-mt-2 text-center text-xs font-bold ${ago != null && ago < 15 ? 'text-green-700' : 'text-gray-500'}`}>{liveNote}</p>
+        </>}
         {d?.phone && <Contact phone={d.phone} who="rider" />}
         <Otp />
         <ErrorText msg={err} />

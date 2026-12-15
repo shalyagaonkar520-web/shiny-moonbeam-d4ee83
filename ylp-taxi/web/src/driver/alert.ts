@@ -52,7 +52,7 @@ export async function askNotificationPermission() {
 export function systemNotify(title: string, body: string) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted' || document.visibilityState === 'visible') return;
-    const n = new Notification(title, { body, tag: 'ylp-ride', requireInteraction: true } as NotificationOptions);
+    const n = new Notification(title, { body, tag: 'ylp-ride', renotify: true, requireInteraction: true } as NotificationOptions);
     n.onclick = () => { window.focus(); n.close(); };
   } catch { /* some mobile browsers only allow notifications from a service worker */ }
 }

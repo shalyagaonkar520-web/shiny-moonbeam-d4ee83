@@ -11,8 +11,23 @@ type Offer = Pick<Booking, 'id' | 'code' | 'status' | 'pickup' | 'drop' | 'dista
 type State = {
   driver: { name: string; email: string; phone: string; vehicle: { type: string; make_model: string; plate: string; color: string } | null; is_online: boolean; location: (LatLng & { at: string }) | null };
   active: Booking | null;
+  next: Booking[]; // accepted already, to do after the current ride
   requests: Offer[];
   history: { code: string; status: string; pickup_address: string; drop_address: string; distance_km: number; fare: number; final_fare: number | null; completed_at: string | null; created_at: string }[];
+};
+
+const FINISHED = ['COMPLETED', 'CANCELLED', 'DRIVER_SEARCHING', 'NO_DRIVER_AVAILABLE'];
+/** Put one changed ride in its place: the ride under way first, then the next ones as they were accepted. */
+function withRide(st: State, b: Booking): State {
+  const all = [st.active, ...st.next].filter((r): r is Booking => !!r && r.id !== b.id);
+  if (!FINISHED.includes(b.status)) all.push(b);
+  const waiting = (r: Booking) => (r.status === 'DRIVER_ACCEPTED' ? 1 : 0);
+  all.sort((x, y) => waiting(x) - waiting(y) || new Date(x.accepted_at || 0).getTime() - new Date(y.accepted_at || 0).getTime());
+  return { ...st, active: all[0] ?? null, next: all.slice(1), requests: st.requests.filter((r) => r.id !== b.id) };
+}
+const withoutRide = (st: State, id: string): State => {
+  const all = [st.active, ...st.next].filter((r): r is Booking => !!r && r.id !== id);
+  return { ...st, active: all[0] ?? null, next: all.slice(1), requests: st.requests.filter((r) => r.id !== id) };
 };
 
 /** Present when this page runs inside the Minto Android app: it tracks the ride with the phone's GPS
@@ -37,7 +52,6 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   const [busy, setBusy] = useState(false);
   const [me, setMe] = useState<(LatLng & { acc?: number }) | null>(null);
   const [geoErr, setGeoErr] = useState<string | null>(null);
-  const [tab, setTab] = useState<'rides' | 'done'>('rides');
   const [cfg, setCfg] = useState<{ center: LatLng; tileUrl: string; testMode: boolean } | null>(null);
   const [rideDone, setRideDone] = useState<Booking | null>(null);
 
@@ -51,15 +65,12 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   // ---- realtime ----
   useEffect(() => {
     const s = getSocket();
-    const onNew = (o: Offer) => setSt((cur) => (cur && !dropped.current.has(o.id) && cur.driver.is_online && !cur.active && !cur.requests.some((r) => r.id === o.id) ? { ...cur, requests: [...cur.requests, o] } : cur));
+    const onNew = (o: Offer) => setSt((cur) => (cur && !dropped.current.has(o.id) && cur.driver.is_online && !cur.requests.some((r) => r.id === o.id) ? { ...cur, requests: [...cur.requests, o] } : cur));
     const onGone = (p: { id: string }) => setSt((cur) => (cur ? { ...cur, requests: cur.requests.filter((r) => r.id !== p.id) } : cur));
     const onUpdate = (b: Booking) => setSt((cur) => {
       if (!cur) return cur;
-      if (['COMPLETED', 'CANCELLED'].includes(b.status)) {
-        if (cur.active?.id === b.id) { if (b.status === 'CANCELLED') setErr('The ride was cancelled.'); return { ...cur, active: null }; }
-        return cur;
-      }
-      return { ...cur, active: b };
+      if (b.status === 'CANCELLED' && [cur.active, ...cur.next].some((r) => r?.id === b.id)) setErr(`Ride #${b.code} was cancelled.`);
+      return withRide(cur, b);
     });
     const onConnect = () => load(); // catch up on anything missed while disconnected
     const onLoc = (p: { travelled_km?: number }) => { if (typeof p.travelled_km === 'number') setTravelled(p.travelled_km); };
@@ -83,6 +94,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   rideActive.current = !!st?.active;
   // Hand the ride to the Android app's background tracker while a ride is on, and stop it after.
   const activeId = st?.active?.id ?? null;
+  useEffect(() => { setTravelled(null); }, [activeId]); // the next ride starts its own meter
   useEffect(() => {
     const n = nativeRider();
     if (!n) return;
@@ -114,7 +126,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   }, [online, !!st?.active]);
 
   // ---- alert while a request is waiting ----
-  const pending = st && st.driver.is_online && !st.active ? st.requests : [];
+  const pending = st && st.driver.is_online ? st.requests : [];
 
   // Keep the screen on during a ride: if the phone sleeps, the browser stops GPS and km are missed.
   const rideOn = !!st?.active;
@@ -131,12 +143,22 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
     document.addEventListener('visibilitychange', onVis);
     return () => { gone = true; document.removeEventListener('visibilitychange', onVis); lock?.release().catch(() => {}); };
   }, [rideOn]);
-  const top = pending[0];
+  // Free rider: ring until every request is answered. On a ride: ring a few seconds for each new one, then stay quiet.
+  const rung = useRef(new Set<string>());
   useEffect(() => {
-    if (top) { startAlarm(); systemNotify('🛵 New YLP TAXI ride', `${top.pickup.address} → ${top.drop.address} · ${rupees(top.fare)}`); }
-    else stopAlarm();
-    return () => stopAlarm();
-  }, [top?.id]);
+    const fresh = pending.filter((o) => !rung.current.has(o.id));
+    fresh.forEach((o) => {
+      rung.current.add(o.id);
+      systemNotify('🛵 New YLP TAXI ride', `${o.pickup.address} → ${o.drop.address} · ${rupees(o.fare)}`);
+    });
+    let t: number | undefined;
+    if (pending.length && (!rideOn || fresh.length)) {
+      startAlarm();
+      if (rideOn) t = window.setTimeout(stopAlarm, 6000);
+    }
+    return () => { clearTimeout(t); stopAlarm(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending.map((o) => o.id).join(), rideOn]);
 
   const toggle = async () => {
     if (!st) return;
@@ -152,17 +174,18 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
 
   // Rides this rider dropped: never show them again as new requests.
   const dropped = useRef(new Set<string>());
-  const [cancelling, setCancelling] = useState(false);
+  const [cancelling, setCancelling] = useState<Booking | null>(null);
   const dropRide = async (id: string, reason: string) => {
     setBusy(true); setErr(null);
     try {
       await api('/driver/bookings/' + id + '/cancel', { body: { reason } });
       dropped.current.add(id);
-      setCancelling(false);
-      setSt((c) => (c ? { ...c, active: null, requests: c.requests.filter((r) => r.id !== id) } : c));
+      setCancelling(null);
+      setSt((c) => (c ? withoutRide(c, id) : c));
       setErr('Ride cancelled. It has been passed to other riders.');
       load();
     } catch (e) {
+      setCancelling(null);
       setErr(e instanceof ApiError ? e.message : 'Could not cancel. Try again.');
       if (e instanceof ApiError && e.status === 409) load();
     } finally { setBusy(false); }
@@ -171,8 +194,9 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
     setBusy(true); setErr(null);
     try {
       const r = await api<{ booking: Booking }>(path, { body });
-      if (r.booking.status === 'COMPLETED') { setRideDone(r.booking); setSt((c) => (c ? { ...c, active: null } : c)); load(); }
-      else setSt((c) => (c ? { ...c, active: r.booking, requests: [] } : c));
+      setSt((c) => (c ? withRide(c, r.booking) : c));
+      if (r.booking.status === 'COMPLETED') { setRideDone(r.booking); window.scrollTo({ top: 0 }); load(); }
+      else if (path.endsWith('/start')) setRideDone(null);
       return r.booking;
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Something went wrong.');
@@ -208,6 +232,11 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
             <span className={online ? 'pr-8' : 'pl-8'}>{online ? 'ONLINE' : 'OFFLINE'}</span>
           </button>
         </div>
+        {st.active && pending.length > 0 && (
+          <button onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="mt-3 w-full rounded-2xl bg-ylp text-ink py-2.5 font-black cursor-pointer">
+            🛵 {pending.length} new request{pending.length > 1 ? 's' : ''} · TAP TO SEE
+          </button>
+        )}
       </header>
 
       <main className="p-3 space-y-3 max-w-xl mx-auto">
@@ -219,7 +248,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
             : <span className="text-gray-500">{geoErr || (online ? 'Getting GPS…' : 'Go online to share your location.')}</span>}
         </Card>
 
-        {rideDone && !st.active && (
+        {rideDone && (
           <Card className="p-5 text-center space-y-2">
             <p className="text-4xl" aria-hidden>🏁</p>
             <h2 className="text-xl font-black">Ride completed</h2>
@@ -227,71 +256,93 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
             <p className="text-3xl font-black">{rupees(rideDone.final_fare)}</p>
             <p className="text-sm text-gray-500">Collect this amount in cash or UPI.{rideDone.waiting_charge > 0 ? ` Includes ${rupees(rideDone.waiting_charge)} waiting charge.` : ''}</p>
             {rideDone.actual_distance_km != null && <p className="text-sm">Distance driven: <b>{rideDone.actual_distance_km.toFixed(2)} km</b> <span className="text-gray-500">(planned {rideDone.distance_km} km)</span></p>}
-            <Button kind="dark" onClick={() => setRideDone(null)}>READY FOR NEXT RIDE</Button>
+            <Button kind="dark" onClick={() => setRideDone(null)}>{st.active ? 'PAID · GO TO NEXT RIDE' : 'READY FOR NEXT RIDE'}</Button>
           </Card>
         )}
 
-        {st.active ? (
-          <ActiveRide b={st.active} me={me} cfg={cfg} busy={busy} act={act} travelled={travelled ?? st.active.travelled_km ?? 0} cancelling={cancelling} setCancelling={setCancelling} dropRide={dropRide} />
-        ) : (
-          <>
-            {top && (
-              <div className="ylp-flash rounded-3xl p-1" role="alert" aria-live="assertive">
-                <div className="bg-white rounded-[1.3rem] p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="font-black text-lg">🛵 NEW RIDE REQUEST</p>
-                    <Countdown until={top.expires_at} />
-                  </div>
-                  <div className="space-y-2 text-sm">
-                    <p className="flex gap-2"><span className="w-3 h-3 mt-1 rounded-full bg-green-600 shrink-0" /><span><span className="block text-[11px] font-bold text-gray-500">PICKUP</span><b>{top.pickup.address}</b></span></p>
-                    <p className="flex gap-2"><span className="w-3 h-3 mt-1 rounded-sm bg-red-600 shrink-0" /><span><span className="block text-[11px] font-bold text-gray-500">DESTINATION</span><b>{top.drop.address}</b></span></p>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">TRIP</p><p className="font-black">{top.distance_km} km</p></div>
-                    <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">TO PICKUP</p><p className="font-black">{me ? `${(kmBetween(me, top.pickup) * 1.3).toFixed(1)} km` : '–'}</p></div>
-                    <div className="rounded-2xl bg-ylp py-2"><p className="text-[11px] font-bold text-ink/70">FARE</p><p className="font-black">{rupees(top.fare)}</p></div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button kind="ghost" onClick={() => reject(top)} disabled={busy}>REJECT RIDE</Button>
-                    <Button kind="success" onClick={() => accept(top)} disabled={busy}>ACCEPT RIDE</Button>
-                  </div>
-                  {pending.length > 1 && <p className="text-xs text-center text-gray-500">+{pending.length - 1} more request{pending.length > 2 ? 's' : ''} waiting</p>}
-                </div>
-              </div>
-            )}
+        {/* Every waiting request, also during a ride. */}
+        {pending.length > 0 && (
+          <p className="px-1 font-black" role="alert" aria-live="assertive">🛵 {pending.length === 1 ? 'NEW RIDE REQUEST' : `${pending.length} NEW RIDE REQUESTS`}</p>
+        )}
+        {pending.map((o) => (
+          <RequestCard key={o.id} o={o} from={st.active && !st.active.quick ? st.active.drop : me} fromLabel={st.active && !st.active.quick ? 'FROM YOUR DROP' : 'TO PICKUP'}
+            acceptLabel={st.active ? 'ACCEPT AS NEXT' : 'ACCEPT RIDE'} busy={busy} onAccept={() => accept(o)} onReject={() => reject(o)} />
+        ))}
 
-            {!top && (
-              <Card className="p-6 text-center">
-                <p className="text-4xl" aria-hidden>{online ? '📡' : '😴'}</p>
-                <p className="font-black mt-2">{online ? 'Waiting for ride requests…' : 'You are offline'}</p>
-                <p className="text-sm text-gray-500">{online ? 'Keep this screen open. New rides ring and flash here.' : 'Go online to receive rides.'}</p>
-              </Card>
-            )}
+        {st.active && (
+          <ActiveRide key={st.active.id} b={st.active} me={me} cfg={cfg} busy={busy} act={act} travelled={travelled ?? st.active.travelled_km ?? 0} onCancel={() => setCancelling(st.active)} />
+        )}
 
-            <div className="flex gap-2">
-              {(['rides', 'done'] as const).map((t) => (
-                <button key={t} onClick={() => setTab(t)} className={`flex-1 rounded-full py-2 text-sm font-bold cursor-pointer ${tab === t ? 'bg-ink text-white' : 'bg-white border border-gray-200'}`}>
-                  {t === 'rides' ? `Available (${pending.length})` : `Completed (${st.history.filter((h) => h.status === 'COMPLETED').length})`}
-                </button>
+        {st.next.length > 0 && <p className="px-1 pt-2 font-black">NEXT RIDES ({st.next.length})</p>}
+        {st.next.map((r) => (
+          <Card key={r.id} className="p-4 space-y-3">
+            <div className="flex justify-between"><b>#{r.code} · {r.customer?.name}</b><b>{r.quick ? `₹${Number(r.fare_breakdown.per_km)}/km` : rupees(r.fare)}</b></div>
+            <Stops pickup={r.pickup.address} drop={r.drop.address} />
+            {r.customer && <Contact phone={r.customer.phone} who="customer" />}
+            <button disabled={busy} onClick={() => setCancelling(r)} className="w-full text-sm font-bold text-red-700 underline py-1 cursor-pointer">Cancel this ride</button>
+          </Card>
+        ))}
+
+        {!st.active && pending.length === 0 && (
+          <Card className="p-6 text-center">
+            <p className="text-4xl" aria-hidden>{online ? '📡' : '😴'}</p>
+            <p className="font-black mt-2">{online ? 'Waiting for ride requests…' : 'You are offline'}</p>
+            <p className="text-sm text-gray-500">{online ? 'Keep this screen open. New rides ring and flash here.' : 'Go online to receive rides.'}</p>
+          </Card>
+        )}
+
+        {!st.active && st.history.length > 0 && <p className="px-1 pt-2 font-black">PAST RIDES</p>}
+        {!st.active && st.history.map((h) => (
+          <Card key={h.code} className="p-3 text-sm">
+            <div className="flex justify-between items-center"><b>#{h.code}</b><StatusBadge s={h.status} /></div>
+            <p className="truncate">{h.pickup_address} → {h.drop_address}</p>
+            <p className="text-gray-500">{new Date(h.completed_at || h.created_at).toLocaleString()} · {rupees(h.final_fare ?? h.fare)}</p>
+          </Card>
+        ))}
+
+        {cancelling && (
+          <div className="fixed inset-0 z-[1200] bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Cancel this ride">
+            <div className="w-full max-w-md bg-white rounded-3xl p-5 space-y-2">
+              <h2 className="text-xl font-black">Cancel ride #{cancelling.code}?</h2>
+              <p className="text-sm text-gray-500">The customer keeps their booking. It goes to the other riders straight away.</p>
+              {['Customer not reachable', 'Customer asked me to cancel', 'Scooter problem', 'Pickup is too far', 'Personal emergency'].map((r) => (
+                <button key={r} disabled={busy} onClick={() => dropRide(cancelling.id, r)}
+                  className="w-full text-left rounded-2xl border-2 border-gray-200 px-4 py-3 font-bold cursor-pointer active:bg-gray-50">{r}</button>
               ))}
+              <button disabled={busy} onClick={() => setCancelling(null)} className="w-full rounded-2xl bg-ink text-white py-3 font-black cursor-pointer">KEEP THE RIDE</button>
             </div>
-            {tab === 'rides' && pending.map((o) => (
-              <Card key={o.id} className="p-3 text-sm">
-                <div className="flex justify-between"><b>#{o.code}</b><b>{rupees(o.fare)}</b></div>
-                <p className="truncate">{o.pickup.address} → {o.drop.address}</p>
-                <p className="text-gray-500">{o.distance_km} km</p>
-              </Card>
-            ))}
-            {tab === 'done' && st.history.map((h) => (
-              <Card key={h.code} className="p-3 text-sm">
-                <div className="flex justify-between items-center"><b>#{h.code}</b><StatusBadge s={h.status} /></div>
-                <p className="truncate">{h.pickup_address} → {h.drop_address}</p>
-                <p className="text-gray-500">{new Date(h.completed_at || h.created_at).toLocaleString()} · {rupees(h.final_fare ?? h.fare)}</p>
-              </Card>
-            ))}
-          </>
+          </div>
         )}
       </main>
+    </div>
+  );
+}
+
+function Stops({ pickup, drop }: { pickup: string; drop: string }) {
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="flex gap-2"><span className="w-3 h-3 mt-1 rounded-full bg-green-600 shrink-0" /><span><span className="block text-[11px] font-bold text-gray-500">PICKUP</span><b>{pickup}</b></span></p>
+      <p className="flex gap-2"><span className="w-3 h-3 mt-1 rounded-sm bg-red-600 shrink-0" /><span><span className="block text-[11px] font-bold text-gray-500">DESTINATION</span><b>{drop}</b></span></p>
+    </div>
+  );
+}
+
+function RequestCard({ o, from, fromLabel, acceptLabel, busy, onAccept, onReject }: { o: Offer; from: LatLng | null; fromLabel: string; acceptLabel: string; busy: boolean; onAccept: () => void; onReject: () => void }) {
+  return (
+    <div className="ylp-flash rounded-3xl p-1">
+      <div className="bg-white rounded-[1.3rem] p-4 space-y-3">
+        <div className="flex items-center justify-between"><p className="font-black text-lg">#{o.code}</p><Countdown until={o.expires_at} /></div>
+        <Stops pickup={o.pickup.address} drop={o.drop.address} />
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">TRIP</p><p className="font-black">{o.distance_km} km</p></div>
+          <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">{fromLabel}</p><p className="font-black">{from ? `${(kmBetween(from, o.pickup) * 1.3).toFixed(1)} km` : '–'}</p></div>
+          <div className="rounded-2xl bg-ylp py-2"><p className="text-[11px] font-bold text-ink/70">FARE</p><p className="font-black">{rupees(o.fare)}</p></div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button kind="ghost" onClick={onReject} disabled={busy}>REJECT RIDE</Button>
+          <Button kind="success" onClick={onAccept} disabled={busy}>{acceptLabel}</Button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -304,7 +355,7 @@ function Countdown({ until }: { until: string | null }) {
   return <span className="text-sm font-black tabular-nums bg-ink text-white rounded-full px-2 py-0.5">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
-function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancelling, dropRide }: { b: Booking; me: LatLng | null; cfg: { center: LatLng; tileUrl: string } | null; busy: boolean; act: (path: string, body?: object) => Promise<Booking | null>; travelled: number; cancelling: boolean; setCancelling: (v: boolean) => void; dropRide: (id: string, reason: string) => void }) {
+function ActiveRide({ b, me, cfg, busy, act, travelled, onCancel }: { b: Booking; me: LatLng | null; cfg: { center: LatLng; tileUrl: string } | null; busy: boolean; act: (path: string, body?: object) => Promise<Booking | null>; travelled: number; onCancel: () => void }) {
   const [otp, setOtp] = useState('');
   const [line, setLine] = useState<[number, number][] | null>(null);
   const toPickup = ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
@@ -338,7 +389,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancellin
   return (
     <div className="space-y-3">
       <Card className="overflow-hidden">
-        <div className="h-72">
+        <div className="h-72 isolate">
           <MapView center={me ?? b.pickup ?? cfg?.center} zoom={15} tileUrl={cfg?.tileUrl} pins={pins} route={followed.line} routeColor="#2563eb" fitKey={fit} />
         </div>
       </Card>
@@ -386,20 +437,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancellin
 
         {toPickup && (
           <button className="w-full rounded-2xl border-2 border-red-600 text-red-700 py-3 font-black cursor-pointer active:scale-[0.98]" disabled={busy}
-            onClick={() => setCancelling(true)}>CANCEL RIDE</button>
-        )}
-        {toPickup && cancelling && (
-          <div className="fixed inset-0 z-[1200] bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Cancel this ride">
-            <div className="w-full max-w-md bg-white rounded-3xl p-5 space-y-2">
-              <h2 className="text-xl font-black">Cancel this ride?</h2>
-              <p className="text-sm text-gray-500">The customer keeps their booking. It goes to the other riders straight away.</p>
-              {['Customer not reachable', 'Customer asked me to cancel', 'Scooter problem', 'Pickup is too far', 'Personal emergency'].map((r) => (
-                <button key={r} disabled={busy} onClick={() => dropRide(b.id, r)}
-                  className="w-full text-left rounded-2xl border-2 border-gray-200 px-4 py-3 font-bold cursor-pointer active:bg-gray-50">{r}</button>
-              ))}
-              <button disabled={busy} onClick={() => setCancelling(false)} className="w-full rounded-2xl bg-ink text-white py-3 font-black cursor-pointer">KEEP THE RIDE</button>
-            </div>
-          </div>
+            onClick={onCancel}>CANCEL RIDE</button>
         )}
       </Card>
     </div>

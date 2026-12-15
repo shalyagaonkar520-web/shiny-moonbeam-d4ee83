@@ -17,6 +17,7 @@ export type Booking = {
   cancelled_by: string | null; cancel_reason: string | null;
   // customer view
   otp?: string | null; otp_expired?: boolean; otp_locked?: boolean; pickup_verified?: boolean;
+  queued?: boolean; // accepted, but the rider is finishing another ride first
   driver?: { id?: number; name: string; phone: string; vehicle: { type?: string; model?: string; plate?: string; color?: string }; location: (LatLng & { at?: string }) | null } | null;
   // driver/admin view
   customer?: { name: string; phone: string };

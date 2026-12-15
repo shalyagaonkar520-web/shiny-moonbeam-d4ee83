@@ -1,6 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
+import { config } from '../config.js';
 import { query } from '../db.js';
 import { HttpError, wrap } from '../util.js';
 import { checkPassword, hashPassword, passwordProblem, setStaffCookie, clearStaffCookie, requireStaff } from '../auth.js';
@@ -8,7 +9,7 @@ import { audit } from '../audit.js';
 
 export const authRouter = express.Router();
 
-const loginLimit = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
+const loginLimit = rateLimit({ windowMs: 15 * 60_000, limit: config.loginRatePer15Min, standardHeaders: true, legacyHeaders: false });
 const MAX_FAILS = 5, LOCK_MIN = 15;
 // Compared against when the email is unknown, so timing does not reveal which emails exist.
 const DUMMY = '$2a$12$C6UzMDM.H6dfI/f/IKcEeO7uDq1Ol3m8H4Y3KzF6y5uH5B0m1qk6i';

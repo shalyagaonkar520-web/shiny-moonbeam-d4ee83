@@ -6,7 +6,7 @@ import { HttpError, wrap } from '../util.js';
 import { requireReady } from '../auth.js';
 import {
   acceptBooking, rejectBooking, startPickup, verifyPickupOtp, completeRide, riderDropRide,
-  recordDriverLocation, loadBooking, driverView, openRequestsFor, DRIVER_ACTIVE,
+  recordDriverLocation, driverRides, driverView, openRequestsFor, DRIVER_ACTIVE,
 } from '../rides.js';
 import { emitTo } from '../realtime.js';
 
@@ -22,14 +22,15 @@ driverRouter.get('/state', wrap(async (req, res) => {
   const driverId = req.user.driver_id;
   const d = (await query('SELECT is_online, last_lat, last_lng, last_seen_at FROM drivers WHERE id = $1', [driverId])).rows[0];
   const veh = (await query('SELECT type, make_model, plate, color FROM vehicles WHERE driver_id = $1 AND active ORDER BY id LIMIT 1', [driverId])).rows[0] || null;
-  const act = (await query('SELECT id FROM bookings WHERE driver_id = $1 AND status = ANY($2) LIMIT 1', [driverId, DRIVER_ACTIVE])).rows[0];
+  const [active, ...next] = (await driverRides(driverId)).map(driverView);
   const hist = (await query(
     `SELECT code, status, pickup_address, drop_address, distance_km, fare, final_fare, completed_at, created_at FROM bookings
       WHERE driver_id = $1 AND status IN ('COMPLETED','CANCELLED') ORDER BY created_at DESC LIMIT 20`, [driverId])).rows;
   res.json({
     driver: { name: req.user.name, email: req.user.email, phone: req.user.phone, vehicle: veh, is_online: d.is_online, location: d.last_lat != null ? { lat: d.last_lat, lng: d.last_lng, at: d.last_seen_at } : null },
-    active: act ? driverView(await loadBooking(act.id)) : null,
-    requests: d.is_online && !act ? await openRequestsFor(driverId) : [],
+    active: active || null,
+    next, // accepted already, to do after the current ride
+    requests: d.is_online ? await openRequestsFor(driverId) : [],
     history: hist,
   });
 }));

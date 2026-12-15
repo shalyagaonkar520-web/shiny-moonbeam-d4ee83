@@ -179,6 +179,32 @@ try {
   await shot(c, '05-customer-in-progress');
   step(13, 'Ride changes to In Progress on both screens');
 
+  // Extra: more bookings arrive while the rider is on this ride. Both show; one is accepted as the next ride.
+  const more = [];
+  for (const [i, name] of ['Second Customer', 'Third Customer'].entries()) {
+    const x = await mk(PICK);
+    const send = (url, data) => x.page.request.post(base + url, { data });
+    if (!(await send('/api/customer/session', { name, phone: '987654322' + i })).ok()) throw new Error('extra customer could not start');
+    const r = await send('/api/customer/bookings', { pickup: { lat: 14.9651, lng: 74.7105, address: 'Main Road, Yellapur' }, drop: { lat: 14.9801, lng: 74.7305, address: 'Bus Stand, Yellapur' } });
+    if (!r.ok()) throw new Error('extra booking failed: ' + (await r.text()));
+    more.push({ ...x, send, id: (await r.json()).booking.id });
+  }
+  await d.getByText('2 NEW RIDE REQUESTS').waitFor({ timeout: 8000 });
+  if ((await d.getByRole('button', { name: 'ACCEPT AS NEXT' }).count()) !== 2) throw new Error('not every request can be accepted during a ride');
+  if (!(await d.getByRole('button', { name: 'COMPLETE RIDE' }).count())) throw new Error('the current ride disappeared');
+  await d.getByRole('button', { name: /2 new requests/ }).click();
+  await d.waitForTimeout(800);
+  await d.screenshot({ path: path.join(shots, '05b-driver-requests-during-ride.png') });
+  await d.getByRole('button', { name: 'ACCEPT AS NEXT' }).first().click();
+  await d.getByText('NEXT RIDES (1)').waitFor({ timeout: 8000 });
+  await d.getByRole('button', { name: 'REJECT RIDE' }).click();
+  await d.getByText('NEW RIDE REQUEST').waitFor({ state: 'detached', timeout: 8000 });
+  await d.screenshot({ path: path.join(shots, '05c-driver-next-ride.png'), fullPage: true });
+  await more[0].page.goto(base + '/');
+  await more[0].page.getByText('RIDER BOOKED · YOU ARE NEXT').waitFor({ timeout: 8000 });
+  await shot(more[0].page, '05d-customer-you-are-next');
+  console.log('✔ extra: two requests shown during a ride, one accepted as the next ride');
+
   // 14, 15. Destination + complete
   // Drive to the drop point the customer actually chose (the server checks the driver is near it).
   const drop = await c.evaluate(async () => (await (await fetch('/api/customer/bookings/active')).json()).booking.drop);
@@ -191,6 +217,12 @@ try {
   await d.getByText('Ride completed').waitFor({ timeout: 8000 });
   await shot(d, '06-driver-completed');
   step(15, 'Driver completes the ride (final fare shown to collect)');
+  await d.getByRole('button', { name: 'START TO PICKUP' }).waitFor({ timeout: 8000 });
+  await more[0].page.getByText('YOUR RIDER IS COMING').waitFor({ timeout: 8000 });
+  await d.getByRole('button', { name: 'PAID · GO TO NEXT RIDE' }).click();
+  for (const x of more) await x.send(`/api/customer/bookings/${x.id}/cancel`, {});
+  await d.getByText('Waiting for ride requests').waitFor({ timeout: 8000 });
+  console.log('✔ extra: the next ride opened by itself after the first was completed');
 
   // 16. Customer sees completed
   await c.getByText('Ride Completed').waitFor({ timeout: 8000 });

@@ -29,7 +29,10 @@ const BOOKING_SQL = `
          d.last_lat, d.last_lng, d.last_seen_at,
          v.type AS v_type, v.make_model AS v_model, v.plate AS v_plate, v.color AS v_color,
          o.verified_at AS otp_verified_at, o.attempts AS otp_attempts, o.expires_at AS otp_expires_at,
-         o.otp_enc, o.regenerated_count
+         o.otp_enc, o.regenerated_count,
+         (b.status = 'DRIVER_ACCEPTED' AND EXISTS (SELECT 1 FROM bookings x WHERE x.driver_id = b.driver_id AND x.id <> b.id
+            AND (x.status IN ('DRIVER_ARRIVING','PICKUP_OTP_VERIFIED','RIDE_IN_PROGRESS')
+                 OR (x.status = 'DRIVER_ACCEPTED' AND (x.accepted_at, x.id) < (b.accepted_at, b.id))))) AS queued
     FROM bookings b
     JOIN customers c ON c.id = b.customer_id
     LEFT JOIN drivers d ON d.id = b.driver_id
@@ -40,6 +43,12 @@ const BOOKING_SQL = `
 export async function loadBooking(id, db = { query }) {
   const { rows } = await db.query(BOOKING_SQL + ' WHERE b.id = $1', [id]);
   return rows[0] || null;
+}
+/** A rider's live rides in order: the one under way first, then the next ones as they were accepted. */
+export async function driverRides(driverId, db = { query }) {
+  const { rows } = await db.query(
+    `${BOOKING_SQL} WHERE b.driver_id = $1 AND b.status = ANY($2) ORDER BY (b.status = 'DRIVER_ACCEPTED'), b.accepted_at, b.id`, [driverId, DRIVER_ACTIVE]);
+  return rows;
 }
 export async function loadBookingByCode(code) {
   const { rows } = await query(BOOKING_SQL + ' WHERE b.code = $1', [code]);
@@ -70,11 +79,13 @@ export function customerView(b) {
     otp_expired: !!(b.otp_expires_at && new Date(b.otp_expires_at) < new Date()),
     otp_locked: (b.otp_attempts || 0) >= config.otpMaxAttempts,
     pickup_verified: !!b.otp_verified_at,
+    queued: !!b.queued, // the rider is finishing another ride first
     driver: b.driver_id && DRIVER_ACTIVE.concat(['COMPLETED']).includes(b.status)
       ? {
           name: b.driver_name, phone: b.driver_phone,
           vehicle: { type: b.v_type, model: b.v_model, plate: b.v_plate, color: b.v_color },
-          location: b.last_lat != null ? { lat: b.last_lat, lng: b.last_lng, at: b.last_seen_at } : null,
+          // Not while the rider is still carrying someone else.
+          location: b.last_lat != null && !b.queued ? { lat: b.last_lat, lng: b.last_lng, at: b.last_seen_at } : null,
         }
       : null,
   };
@@ -113,6 +124,12 @@ export async function publish(id, { fresh = false } = {}) {
   if (fresh && b.status === 'DRIVER_SEARCHING') emitTo('drivers', 'ride:new', offerView(b));
   if (b.status !== 'DRIVER_SEARCHING') emitTo('drivers', 'ride:gone', { id: b.id, status: b.status });
   return b;
+}
+
+/** The rider's current ride ended or changed hands: tell everyone waiting for that rider where they stand now. */
+async function publishNext(driverId) {
+  if (!driverId) return;
+  for (const r of await driverRides(driverId)) if (r.status === 'DRIVER_ACCEPTED') await publish(r.id);
 }
 
 async function history(db, bookingId, from, to, actorType, actorId, note) {
@@ -199,11 +216,15 @@ export async function createBooking(customer, { pickup, drop, expected_fare, qui
 }
 
 // ---- driver actions ---------------------------------------------------------------
+export const MAX_RIDES_PER_DRIVER = 3; // the one under way plus two next
 export async function acceptBooking(driver, bookingId) {
   const id = await tx(async (db) => {
-    const dr = (await db.query('SELECT d.id, d.is_online, u.active FROM drivers d JOIN users u ON u.id = d.user_id WHERE d.id = $1', [driver.id])).rows[0];
+    const dr = (await db.query('SELECT d.id, d.is_online, u.active FROM drivers d JOIN users u ON u.id = d.user_id WHERE d.id = $1 FOR UPDATE OF d', [driver.id])).rows[0];
     if (!dr || !dr.active) throw new HttpError(403, 'Driver account is not active.');
     if (!dr.is_online) throw new HttpError(409, 'Go online to accept rides.', 'offline');
+    // The driver row is locked above, so two quick taps cannot both pass this count.
+    const held = (await db.query('SELECT count(*)::int AS n FROM bookings WHERE driver_id = $1 AND status = ANY($2)', [driver.id, DRIVER_ACTIVE])).rows[0].n;
+    if (held >= MAX_RIDES_PER_DRIVER) throw new HttpError(409, `You already have ${held} rides. Finish one first.`, 'driver_busy');
     const veh = (await db.query('SELECT id FROM vehicles WHERE driver_id = $1 AND active ORDER BY id LIMIT 1', [driver.id])).rows[0];
     // The one atomic step: whoever's UPDATE finds the ride still unassigned wins.
     const { rows } = await db.query(
@@ -215,12 +236,9 @@ export async function acceptBooking(driver, bookingId) {
     if (!rows[0]) throw new HttpError(409, 'Sorry, this ride was already taken or is no longer available.', 'taken');
     await history(db, bookingId, 'DRIVER_SEARCHING', 'DRIVER_ACCEPTED', 'driver', driver.id, null);
     return bookingId;
-  }).catch((e) => {
-    if (e.code === '23505') throw new HttpError(409, 'Finish your current ride first.', 'driver_busy');
-    throw e;
   });
   const b = await publish(id);
-  notifyBoth(`✅ DRIVER ACCEPTED\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name || '-'} (${b.customer_phone || '-'})\nDriver: ${b.driver_name} (${b.driver_phone || 'no phone'})\nPickup: ${b.pickup_address}`, id);
+  notifyBoth(`✅ DRIVER ACCEPTED${b.queued ? ' (next ride, after the current one)' : ''}\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name || '-'} (${b.customer_phone || '-'})\nDriver: ${b.driver_name} (${b.driver_phone || 'no phone'})\nPickup: ${b.pickup_address}`, id);
   return b;
 }
 
@@ -239,8 +257,15 @@ export async function startPickup(driver, bookingId) {
   await tx(async (db) => {
     await ownRide(db, driver, bookingId, 'DRIVER_ACCEPTED');
     await move(db, bookingId, 'DRIVER_ACCEPTED', 'DRIVER_ARRIVING', { type: 'driver', id: driver.id }, null, { arriving_at: new Date() });
+    // This customer may have waited for an earlier ride to finish: their code must still work at the door.
+    await db.query("UPDATE ride_otp SET expires_at = GREATEST(expires_at, now() + ($2 || ' minutes')::interval) WHERE booking_id = $1 AND verified_at IS NULL", [bookingId, String(config.otpTtlMin)]);
+  }).catch((e) => {
+    if (e.code === '23505') throw new HttpError(409, 'Finish your current ride first.', 'driver_busy');
+    throw e;
   });
-  return publish(bookingId);
+  const b = await publish(bookingId);
+  await publishNext(driver.id);
+  return b;
 }
 
 export async function verifyPickupOtp(driver, bookingId, code) {
@@ -312,6 +337,7 @@ export async function completeRide(driver, bookingId) {
   });
   if (outcome.error) throw outcome.error;
   const b = await publish(bookingId);
+  await publishNext(driver.id);
   notifyBoth(`🏁 RIDE COMPLETED\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name || '-'} (${b.customer_phone || '-'})\nDriver: ${b.driver_name}\nDistance: ${b.actual_distance_km != null ? Number(b.actual_distance_km).toFixed(2) + ' km' : '-'}\nFinal fare: ${money(b.final_fare)}`, bookingId);
   return b;
 }
@@ -333,6 +359,7 @@ export async function riderDropRide(driver, bookingId, reason = '') {
     await db.query('INSERT INTO ride_rejections (booking_id, driver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [bookingId, driver.id]);
   });
   const b = await publish(bookingId, { fresh: true });
+  await publishNext(driver.id);
   notifyBoth(`🔁 RIDER CANCELLED, finding another rider\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name} (${b.customer_phone})${why ? `\nReason: ${why}` : ''}`, bookingId);
   return b;
 }
@@ -349,6 +376,7 @@ export async function cancelBooking(actor, bookingId, reason = '') {
       { cancelled_at: new Date(), cancelled_by: actor.type, cancel_reason: reason ? reason.slice(0, 200) : null });
   });
   const b = await publish(bookingId);
+  await publishNext(b.driver_id);
   notifyBoth(`❌ RIDE CANCELLED\n\nBooking ID: #${b.code}\nCancelled by: ${actor.type}${reason ? `\nReason: ${reason}` : ''}`, bookingId);
   return b;
 }
@@ -387,9 +415,10 @@ export async function expireStale() {
 const ETA_KMH = 25;
 export async function recordDriverLocation(driver, lat, lng, accuracyM = null, fixAtMs = null) {
   await query('UPDATE drivers SET last_lat = $2, last_lng = $3, last_seen_at = now(), updated_at = now() WHERE id = $1', [driver.id, lat, lng]);
+  // Only the current ride: passing a next customer's door must not start their waiting time or meter.
   const { rows } = await query(
     `SELECT id, customer_id, status, pickup_lat, pickup_lng, drop_lat, drop_lng, arrived_at FROM bookings
-      WHERE driver_id = $1 AND status = ANY($2) LIMIT 1`, [driver.id, DRIVER_ACTIVE]);
+      WHERE driver_id = $1 AND status = ANY($2) ORDER BY (status = 'DRIVER_ACCEPTED'), accepted_at, id LIMIT 1`, [driver.id, DRIVER_ACTIVE]);
   const b = rows[0];
   let target = null;
   if (b) {
