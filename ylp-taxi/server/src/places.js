@@ -143,7 +143,7 @@ async function doSync(reason) {
     }
 
     // Every tile is in: drop places that have disappeared from OpenStreetMap, and count by type.
-    await query('DELETE FROM places WHERE updated_at < $1', [progress.startedAt]);
+    await query("DELETE FROM places WHERE osm_type IN ('n','w','r') AND updated_at < $1", [progress.startedAt]); // Overture rows ('o') are kept
     await query("DELETE FROM geo_cache WHERE key LIKE 'search%'"); // old search answers are out of date
     const { rows: kinds } = await query("SELECT split_part(kind, '=', 1) AS g, count(*)::int AS n FROM places GROUP BY 1");
     const byKind = Object.fromEntries(kinds.map((k) => [k.g, k.n]));
@@ -180,12 +180,13 @@ export async function ensurePlaces() {
 export function stopPlaceSync() { clearTimeout(retryTimer); clearInterval(weekly); }
 
 export async function placeStats() {
-  const [{ rows: [c] }, { rows: [last] }, { rows: [lastOk] }] = await Promise.all([
+  const [{ rows: [c] }, { rows: [last] }, { rows: [lastOk] }, { rows: kinds }] = await Promise.all([
     query('SELECT count(*)::int AS n FROM places'),
     query('SELECT started_at, finished_at, ok, total, error, source FROM place_syncs ORDER BY id DESC LIMIT 1'),
     query('SELECT finished_at, total, by_kind, radius_km, source FROM place_syncs WHERE ok ORDER BY id DESC LIMIT 1'),
+    query("SELECT split_part(kind, '=', 1) AS g, count(*)::int AS n FROM places GROUP BY 1"),
   ]);
-  return { total: c.n, radius_km: config.placesRadiusKm, running: !!running, last: last || null, last_ok: lastOk || null };
+  return { total: c.n, by_kind: Object.fromEntries(kinds.map((k) => [k.g, k.n])), radius_km: config.placesRadiusKm, running: !!running, last: last || null, last_ok: lastOk || null };
 }
 
 /** Distance in km, done in SQL (fine at town scale). */

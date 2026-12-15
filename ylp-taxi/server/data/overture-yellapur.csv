@@ -1,0 +1,185 @@
+id,name,category,basic_category,operating_status,source,license,lat,lng,address,confidence
+f043ec46-acb1-4225-a7af-74b16079e6be,Wild Moon River Resort,resort,resort,,Microsoft,CDLA-Permissive-2.0,15.1450895,74.6386565,Ambika Nagar Road,0.85
+a8b30655-d659-44fb-8776-24331ef6da9a,WildTiger Homestay,hotel,hotel,,meta,CDLA-Permissive-2.0,15.13737,74.67709,"Ip campus,Bailpur,DANDELI,Karnataka 581363",0.548747718334198
+be1ef00d-e9dd-4a8d-a0ad-8fe7eed5aa4d,Model School,elementary_school,elementary_school,,meta,CDLA-Permissive-2.0,15.12551889,74.66350774,,0.4108331799507141
+012b7c3a-1b05-4d3e-b573-cf66ea5ae447,Khep Ambikanagar HS,education,education,,meta,CDLA-Permissive-2.0,15.12595849,74.6582959,Ambika Nagar Main Road,0.5103817582130432
+22c57c02-5c33-4d71-9013-a73639d12b32,Ambikanagar Post Office,post_office,shipping_or_delivery_service,,meta,CDLA-Permissive-2.0,15.12073904,74.66067212,Ambikanagar - Bommanalli Rd,0.49571558833122253
+2b392b4a-635c-49bc-b925-2a1c87c2d2ed,Superintending Engineer Electrical,government_office,government_office,,meta,CDLA-Permissive-2.0,15.12129297,74.66037511,,0.19394747912883759
+91d19032-b0e1-43ca-9085-2d67e8c7af12,Ambikanagar Dandeli Karnataka,social_or_community_service,social_or_community_service,,meta,CDLA-Permissive-2.0,15.121327473801522,74.66104580695429,,0.5185422897338867
+46cf99cf-df0b-4e99-a6b1-5c3b9799b27f,HDFC Bank,bank,bank_or_credit_union,,AllThePlaces,CC0-1.0,15.1058469,74.5834617,"Hdfc Bank Ltd Ground Floor Nigadi Complex Opposite Apmc Market Kalaghatagi, Karnataka",0.8
+1b7c4a78-e761-4e27-870e-d9384b69f85d,HPS Madevkoppa,school,place_of_learning,,meta,CDLA-Permissive-2.0,15.03105363,74.85031723,,0.4234600067138672
+bb3cf0fe-ec90-43ee-8227-5fe084ca7079,"Shree Gopalakrishna Temple, Angod",religious_organization,religious_organization,,meta,CDLA-Permissive-2.0,15.0314,74.69701,,0.6443973779678345
+f4da5c74-b529-41e3-b902-2058c11cf531,Coffee Shop,coffee_shop,coffee_shop,,meta,CDLA-Permissive-2.0,15.02962796,74.78154712,Kalghatgi - Yellapur Rd,0.5640757083892822
+05a381d8-cded-4c0d-ad8a-3fbde2cd4ab4,Banana County Resort Yellapur,travel_service,travel_service,,meta,CDLA-Permissive-2.0,15.0144319,74.7469392,,0.6270498037338257
+4a352bac-b0a4-43d7-9409-79f9bb4af000,Government Higher Primary School Madnur Alkei,education,education,,meta,CDLA-Permissive-2.0,15.03730091,74.84161153,"",0.5569041967391968
+70855d0f-ecae-43e2-9ece-b60fd5032f1d,River Stay Dandeli,hotel,hotel,,meta,CDLA-Permissive-2.0,15.04187090855,74.79562997818,,0.618717610836029
+eab1ea06-5d94-49bd-bb62-c460851779c6,Government PU College,college_university,college_university,,meta,CDLA-Permissive-2.0,15.05457348,74.84423244,"Yellapura, Kirawatti",0.5556668639183044
+2b78dfc2-d49c-4ec8-ab63-e9c54509d073,Government High School Kirawatti,education,education,,meta,CDLA-Permissive-2.0,15.05488617,74.84490186,"Yellapura Taluk, Kirawatti",0.6462063193321228
+ff7e8eb1-2bc9-4812-a3a3-cb8d28e362f2,AMARA Homestay,holiday_rental_home,private_lodging,,meta,CDLA-Permissive-2.0,15.0631287,74.55202764,"Chinchakhanda, Gund, Tq: Joida",0.977080699801445
+6298efee-e44d-4cdf-a8a0-00e597712be9,Shriram Finance Limited,credit_union,bank_or_credit_union,,Microsoft,CDLA-Permissive-2.0,15.072141,74.624141,"1st Floor, Sai Complex, Krishnaraja Nagara, Mannakhelli",0.85
+c9e173b9-d7b6-4291-9fad-c337580bfa06,Amara Homestay,resort,resort,,meta,CDLA-Permissive-2.0,15.067237228748,74.565674,Chinchakhanda,0.6060497760772705
+3be319d3-9f92-4f61-88e4-ad78ea678919,Lalguli Falls,historic_site,historic_site,,meta,CDLA-Permissive-2.0,15.07625,74.6997,,0.5830093026161194
+e3c66482-c77e-4489-8b60-10505eabf4ed,Hosalli Bus Stop,bus_station,public_transit_facility_or_service,,meta,CDLA-Permissive-2.0,15.069492,74.868387,Hubli Karwar Road,0.6107906103134155
+ae65096a-1c9e-4c09-a29f-958d02b89ec7,Indianoil,gas_station,gas_station,,Microsoft,CDLA-Permissive-2.0,15.067542,74.866252,Ground Floor,0.85
+cbf04a57-7ef4-4d9c-9699-99981b3637fc,Srikrishna Milks,commercial_industrial,b2b_service,,meta,CDLA-Permissive-2.0,15.06761,74.8656,NH-63,0.5288882255554199
+62cd1b73-20b1-4fde-aef6-b0b524e39013,Hangyo Ice Cream,ice_cream_shop,casual_eatery,,meta,CDLA-Permissive-2.0,15.06758749,74.86565409,,0.637301504611969
+75fcf118-ba2b-4d46-9a35-d3e57ae90fe0,Genericart Medicine Store,pharmacy,pharmacy_and_drug_store,,Foursquare,Apache-2.0,15.0616791,74.8574232,"Shop No 2, Plot No 34, Survey No 53/A,1st Cross, Kalagatagi Road",0.77
+ac34f8f9-ae9e-44e2-8077-56d581c77b70,Dandeli Resort,hotel,hotel,,meta,CDLA-Permissive-2.0,15.055989344058,74.782218933105,"Dandeli Eco Resort, SH 46,  Sangave ",0.8326752185821533
+bb41cb79-10fb-46ce-8b6c-d19e1f741662,Banana County Resort,hotel,hotel,,meta,CDLA-Permissive-2.0,15.0559195,74.8459038,Karwar Road,0.94728022813797
+a3fc06c3-da14-473e-b881-6381e3d88b79,Mobile Hub,mobile_phone_store,electronics_store,,meta,CDLA-Permissive-2.0,15.05799,74.85158,Main Road Kirwatti ,0.5425354838371277
+96dd0be2-d9ac-40f4-84e0-75f02af4dd11,Tattihalla River,nature_reserve,nature_reserve,,meta,CDLA-Permissive-2.0,15.09485428,74.76128069,"",0.55954509973526
+c4ad1179-f422-4b3e-aed0-debe0162a584,Hazrat Ghum Shaheed Dargah,religious_organization,religious_organization,,meta,CDLA-Permissive-2.0,15.08484527,74.74519504,Kannigeri,0.3914427161216736
+f2692239-193f-4539-8493-ca75f4846bfe,Tatval Ravalanath Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,15.08514962,74.74552455,SH-93,0.5071058869361877
+540798f6-c790-47aa-8f94-f8d0c13849bb,Syntheri Rocks,mountain,mountain,,meta,CDLA-Permissive-2.0,15.08413559,74.52416048,,0.5700302720069885
+ea7ed837-9ab8-4283-9264-de4a988c9655,Sykes Point,historic_site,historic_site,,meta,CDLA-Permissive-2.0,15.084139,74.648412,"",0.7820202708244324
+f94aeb57-939c-4e0d-a1a9-c40356f9248f,Sykes Point,historic_site,historic_site,,meta,CDLA-Permissive-2.0,15.082729250002764,74.64830073333094,"",0.8078828454017639
+b1fc513c-4605-4639-93f6-6c8f82511fc0,Sneha Sagar English Medium Residential School,school,place_of_learning,,meta,CDLA-Permissive-2.0,14.9293556,74.65713352,"",0.6266019344329834
+327f2d58-6599-4a13-a2c8-0fc340d3492f,Shri Nandi Animal Food and Nutrition,animal_or_pet_service,animal_or_pet_service,,meta,CDLA-Permissive-2.0,14.92876,74.67243,NH-63 Karwar - Hubli road,0.5365994572639465
+f8a9fbb5-62a4-44c6-bc1d-0d51049d911c,H. P.S Hutkhanda,school,place_of_learning,,meta,CDLA-Permissive-2.0,14.92575498,74.76763287,,0.3524702191352844
+7a297c73-0dda-4d8c-ae65-9c90d5ebdd76,VRL Bus Yellapur,,,,Microsoft,CDLA-Permissive-2.0,14.9666071,74.7146673,"Vijayanand Travels, Yogakshema Building, I.B.Road",0.85
+14aeeca9-0645-495f-84e6-0a1959c17a4e,Gramadevi Temple Yellapur,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.9667,74.7167,,0.7532851099967957
+dacfaa42-a611-494d-8d9e-a4f16ad228e2,Chandaguli Ganapati Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.9667,74.7167,,0.7521611452102661
+12085d04-e740-424a-9fc1-c3604213f9b4,VRL Logistics Limited,medical_transportation,medical_service,,Microsoft,CDLA-Permissive-2.0,14.9663217,74.7147217,"Yogakshema Building, I.B.Road",0.85
+ce389508-6eb7-4d82-9be6-5e8af4780a85,Annapurna Daily Needs,grocery_store,food_and_beverage_store,,meta,CDLA-Permissive-2.0,14.96624134,74.71350588,Balagi Building,0.3699047565460205
+fa34ae5b-86de-4eb7-8f45-6dcfb40b6d54,Hotel Udupi Sambhram,restaurant,restaurant,,meta,CDLA-Permissive-2.0,14.96539331,74.71303747,"K B, ROAD",0.6122023463249207
+c2ce0eba-71a8-47a3-8601-6a072ea9ef47,Manappuram Finance Limited,financial_service,financial_service,,meta,CDLA-Permissive-2.0,14.96540542,74.711718,"2nd Floor, Kaveri Plaza, No. 1/632, DT Rd",0.9875941216945648
+613bf97a-c0ee-49cf-b3a7-3067634c2500,The Janata Co Operative Credit Society,party_and_event_planning,event_or_party_service,,meta,CDLA-Permissive-2.0,14.9655108,74.7127446,,0.5232884287834167
+e521a9fe-dca7-48b3-b497-61f7b666d704,Shri Kalamma Devi Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.96422979,74.70412416,DT Rd,0.6321880221366882
+cb342d2e-0af7-45b0-86ba-8a2151de6270,Government First Grade College Yellapur,college_university,college_university,,meta,CDLA-Permissive-2.0,14.96495566,74.70424465,Kalamma Nagar,0.9027748107910156
+29b303b1-1227-4abb-a1ab-e1e3937f2574,Amit Garments,clothing_store,fashion_and_apparel_store,,meta,CDLA-Permissive-2.0,14.96474787,74.71273356,"Shop No01, Mailar Complex, Bustand Road",0.41656070947647095
+822ed4d1-192a-4e4e-a773-ca064e4b8458,YTSS College,college_university,college_university,,meta,CDLA-Permissive-2.0,14.96473783,74.71640294,,0.605563759803772
+d08fce20-9937-4697-8334-65e3ec9f12ff,Saket Mobiles,mobile_phone_store,electronics_store,,meta,CDLA-Permissive-2.0,14.96512321,74.7128942,"Ramnath complex, IB Road",0.9684530758857727
+bcc47203-9bc0-4aba-b5d2-e4223532a3b2,Yallapura,environmental_conservation_organization,environmental_or_ecological_service,,meta,CDLA-Permissive-2.0,14.965124381489899,74.71259731941662,karnataka ,0.7086596488952637
+27cb9eeb-7c44-4c77-80f2-45d725b10b7f,Goutam Jewellers,jewelry_store,fashion_and_apparel_store,,meta,CDLA-Permissive-2.0,14.96530981,74.71289241,Hubli - Karwar Rd,0.24875406920909882
+7e6d3066-72e9-412a-aa39-63a3e48a66ba,Ramnath Complex,party_and_event_planning,event_or_party_service,,meta,CDLA-Permissive-2.0,14.96522063,74.71289727,Hubli Karwar Road,0.4764583706855774
+5d021829-cf7f-441a-9faa-11ccf96fa503,Police Station-Yellapur,police_station,police_station,,meta,CDLA-Permissive-2.0,14.965173,74.7119693,,0.7743833661079407
+dfca311c-bfba-449d-9d68-e065dfc51da1,Dr Mahesh Bhat GS.,doctors_office,diagnostics_imaging_or_lab_service,,meta,CDLA-Permissive-2.0,14.96455,74.71303,Shri Ganesh Ayurveda ,0.2339315563440323
+53003891-a44f-46f1-9f5d-4515673f927a,Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.96459341,74.71138944,Hubli Karwar Road,0.15782983601093292
+55a18a38-8720-44af-939f-84c47ec65325,Unity Small Finance Bank - Basaveshwara Heights,bank_or_credit_union,bank_or_credit_union,,Microsoft,CDLA-Permissive-2.0,14.9642933,74.7121866,"No. S1 S2, Basaveshwara Heights, Bus Stand Road",0.85
+565fd2b4-6918-4e34-9b0b-d552998dd433,Bank of Baroda,bank,bank_or_credit_union,,AllThePlaces,CC0-1.0,14.96432,74.713056,PB NO 5 NANDI COMPLEX BUS STAND ROAD YELLAPUR-581359,0.8
+996c35fe-aa20-4a73-93ca-24c0d5ca9093,Bajaj Finance Branch,financial_service,financial_service,,Foursquare,Apache-2.0,14.9643112,74.7120768,"No 1387/A, 1st Floor, Shanbhag Complex",0.77
+9f932068-3708-4a4a-a9c8-2db822eaa790,Student Zone Online Services and Stationery Mart,internet_cafe,cafe,,meta,CDLA-Permissive-2.0,14.96414013,74.71034248,"",0.5063269734382629
+afe73c58-c3a2-4983-8e75-87d6e7d677be,Yellapur Bus Stand,bus_station,public_transit_facility_or_service,,meta,CDLA-Permissive-2.0,14.963914,74.7213618,"",0.681511402130127
+ed586350-cd6d-4970-aef3-f0d6d132c325,Masjid E Muhammadiya,religious_organization,religious_organization,,meta,CDLA-Permissive-2.0,14.96379063,74.70990764,"Islam Galli, Hubli-Karwar Road",0.6181343793869019
+073f387f-ec7d-4d8d-8307-42d99ce399f7,METRO Wholesale India - Tumkur,warehouse_club_store,warehouse_club_store,,meta,CDLA-Permissive-2.0,14.96373,74.71174,"Mandipet Main Road, Yellapur, Mandipet",0.6984610557556152
+d6852e5c-a9df-41ae-97ea-e8417f1319c8,Asian Paints Beautiful Homes Painting Service,hardware_store,hardware_home_and_garden_store,,Foursquare,Apache-2.0,14.9637058,74.7103052,"Shri Gurugajanan Hardware And Paint,Opp Mini Vidhana Soudha,K.B Road,",0.77
+27dc3307-a9bb-4665-9141-5683572a81e6,"Sathodi Falls,magod Falls",river,river,,meta,CDLA-Permissive-2.0,14.963608875644,74.709745305731,,0.7285487055778503
+f5f4446f-ff9e-43fa-8d3c-aaa7ddd716d4,Hotel Mumtaz,hotel,hotel,,meta,CDLA-Permissive-2.0,14.9636257,74.7107054,Nh 63,0.953881025314331
+ed24930d-4319-4519-a2b9-67616bc234ab,3 Star,fast_food_restaurant,fast_food_restaurant,,meta,CDLA-Permissive-2.0,14.963624,74.71407384,"01, opp. Ksrtc Bustand",0.27477192878723145
+0ff807e4-3802-4ced-a16b-d40130e6121a,Viraj Mobiles,mobile_phone_store,electronics_store,,meta,CDLA-Permissive-2.0,14.96354074,74.71448377,VIRAJ MOBILES,0.47818633913993835
+28c5c49e-ef3f-4144-a049-e5e1c59258f1,Dr. G. N. Hegde Memorable Hospital,hospital,hospital,,meta,CDLA-Permissive-2.0,14.96345093,74.71006165,,0.4724273979663849
+ed70ddb3-7e4d-4d0c-91af-f2d8df5ea383,Isha Constructions,building_or_construction_service,building_or_construction_service,,meta,CDLA-Permissive-2.0,14.96335873,74.71016129,Hubli - Karwar Rd,0.5840932130813599
+93dee8ac-c5c3-4a4e-b929-30dea08cfe9f,Karnataka Bank - Yellapur Branch,,,,Microsoft,CDLA-Permissive-2.0,14.9626757,74.7148272,"Hebbar Building, Dream Chambers, Near Bus Stand",0.85
+974e92e9-6b60-45a9-bdc3-ebcfdc41651b,Karnataka Bank ATM - Yellapur,,,,Microsoft,CDLA-Permissive-2.0,14.9626889,74.7148235,"Hebbar Building, Dream Chambers, Sirsi-Yellapur Road, Near Bus Stand",0.85
+8ce30e7f-29d7-4229-be96-a04b37fc79d0,Shreekumar Travels,travel_and_transportation,travel_and_transportation,,meta,CDLA-Permissive-2.0,14.96297,74.70974,NH-63,0.5319098830223083
+e8a49c93-af7b-4457-8a03-ce392198d9ff,HDFC Bank ATM,bank_or_credit_union,bank_or_credit_union,,Microsoft,CDLA-Permissive-2.0,14.9630142,74.7143099,"Ground Floor, Baddi Enterprises, Yellapur",0.97
+c9875ed0-061c-4fb5-a7df-6d8726cd950d,HDFC Bank,bank_or_credit_union,bank_or_credit_union,,Microsoft,CDLA-Permissive-2.0,14.9630142,74.7143099,"Ground Floor, Baddi Enterprises, Yellapur",0.97
+2b3868e3-0970-44a6-856d-4c4d567397a4,Patanjali Arogya Kendra,ethical_grocery_store,food_and_beverage_store,,Microsoft,CDLA-Permissive-2.0,14.962919,74.7144021,"Ground Floor, Yellapur",0.85
+4e8cc344-53d7-4ada-b94c-49fbd621f9ec,Vishwadarshana Central School - CBSE Yellapura,school,place_of_learning,,meta,CDLA-Permissive-2.0,14.96312,74.71483,"K.B Road, Ganeshpuram, Bagimane Post, Yellapura, Utthara Kannada, Yellapur, India, KarnatakaM KARWAR ROAD YELLAPUR (U.K) ",0.5344257354736328
+b0c1c963-46d1-4271-be78-90bd782592ae,Yellapur Bus Stand,travel_service,travel_service,,meta,CDLA-Permissive-2.0,14.963187,74.713775,Sirsi Yellapur Road,0.5730528831481934
+c281246b-c2f8-49c9-97c0-cf92c8d89456,Shashi Photography,professional_service,professional_service,,meta,CDLA-Permissive-2.0,14.96308916,74.70962749,"SHASHI PHOTOGRAPHY, K.B ROAD",0.21816004812717438
+41b7a1c2-b095-4b85-a04c-7ed50ac4a2d3,Uk Nature Stay.,hotel,hotel,,meta,CDLA-Permissive-2.0,14.963365865688827,74.70888092106944,Chandagulli.,0.8145626187324524
+5b15dfa9-f0b1-42d4-9289-f69da0879bbb,Harsha Honda Two Wheeler,auto_dealer,auto_dealer,,meta,CDLA-Permissive-2.0,14.96128453,74.70831873,Hubli Karwar Road,0.3780820369720459
+f820537f-6faa-48d0-9935-00ddfbfdf5fb,Axis Bank,bank,bank_or_credit_union,,DAC,CDLA-Permissive-2.0,14.961352,74.70559,"No. 452 , Sabgeri, Yellapura Main road",1.0
+dcc25ea8-64bb-46d0-be50-57a077d41d12,Achha comforts. Inn,hotel,hotel,,meta,CDLA-Permissive-2.0,14.96150611538119,74.70824690832002,Ganesh puram,0.8519831299781799
+6dac5fa5-9f62-4e23-a880-3e03d0a4626f,"U K Souharda Credit Co-Operative Ltd.,",financial_service,financial_service,,meta,CDLA-Permissive-2.0,14.96150611538119,74.70824690832002,"1st Cross, I B Road",0.60970538854599
+2564721a-1d1e-4085-bd4d-3f37c4f2a789,Uttara Kannada,tour_operator,travel_service,,meta,CDLA-Permissive-2.0,14.96150777608598,74.70824923859278,,0.5802700519561768
+5777c22f-35a7-4d75-9eb4-77dd3f9992dc,"Tauheed Welfare Center, Yellapur.",religious_organization,religious_organization,,meta,CDLA-Permissive-2.0,14.961520800000006,74.7083209,islam Street ,0.7965015172958374
+dda90e6f-2649-4c0f-9116-977417e791a5,Gurugajanana Hardware & Paints Yellapur,home_improvement_store,hardware_home_and_garden_store,,meta,CDLA-Permissive-2.0,14.96156,74.7078192,KB Road Yellapur,0.5350017547607422
+a96a1a1c-e7e2-4813-950b-4c947fd802a3,Shree Ram Residency & 7 Saath Bar & Restorent,lodge,lodging,,meta,CDLA-Permissive-2.0,14.96156,74.7078192,"gandhi chowk, yellapur",0.5629175305366516
+945fd940-140f-4d79-a010-9d8dec6e0ae4,Jungle Nisarga Resort,hotel,hotel,,meta,CDLA-Permissive-2.0,14.9616,74.70818,udayam nagar road,0.6910080909729004
+50992f2c-5e41-4bdd-beb1-47a99917132e,Satoddi Falls,historic_site,historic_site,,meta,CDLA-Permissive-2.0,14.9616,74.70818,,0.5167855620384216
+463de577-0f99-4c1a-a6d4-2ad8c064ec8c,JungleWood House Resort,hotel,hotel,,meta,CDLA-Permissive-2.0,14.962538388943,74.707182124257,"Jungle Wood House, Puradamane, Tolagod Village, Manchikere, Yellapura Taluk, Uttara Kannada - 581 347 Karnataka, India",0.8816242218017578
+4f3cf64e-a96a-4b05-ab8b-318d276104e2,Hotel Malabar Family Restaurant,restaurant,restaurant,,meta,CDLA-Permissive-2.0,14.96241646,74.7092421,"96M From Om Temple, Hubli- Karwar Road",0.6572846174240112
+0f81dad8-1402-4045-b6f2-1a5def48adde,VN Studio Yellapur,videographer,event_or_party_service,,meta,CDLA-Permissive-2.0,14.962135131185095,74.70896812961398,"Vinayak Narayan Photography, KB Road",0.7174196839332581
+e6428a49-44a0-4adf-bbb3-257d794e53c3,Pragati Vidyalaya Bharatanahalli,school,place_of_learning,,meta,CDLA-Permissive-2.0,14.962135131185095,74.70896812961398,,0.5485456585884094
+bccd6df8-709b-432e-9a0e-4be4e16fe083,Vishwadarshana Group,education,education,,meta,CDLA-Permissive-2.0,14.962135131185095,74.70896812961398,,0.6324436068534851
+0ac10fc5-5447-479f-9d25-eba28e55e786,HK-NGTech,software_development,technical_service,,meta,CDLA-Permissive-2.0,14.96190194,74.70876443,"K B Road, opposite police Quarters",0.1814829409122467
+ed5bbc04-f9db-400e-af13-18c56233c0ff,Shree Siddivinayaka Traders,tour_operator,travel_service,,meta,CDLA-Permissive-2.0,14.961901537494,74.710812004471,,0.5581426620483398
+2969ac81-2159-40a6-906c-f2a3723c3c4c,SRS Travels and Logistics,travel_and_transportation,travel_and_transportation,,meta,CDLA-Permissive-2.0,14.96226526673833,74.71165784417106,,0.5222839713096619
+7122ce82-f42d-4a24-881e-3b507c3a267d,Amit Garment,womens_clothing_store,fashion_and_apparel_store,,meta,CDLA-Permissive-2.0,14.9617676,74.7164118,"Sirsi Yellapur Road, Yellapur 581359, India",0.6281818151473999
+a991e041-fddd-4914-9166-59c4fd568292,Pawan Oil Mill,manufacturer,manufacturer,,meta,CDLA-Permissive-2.0,14.96164954,74.71738095,"01, Sirsi - Yellapur Rd",0.3142131268978119
+2c2b96a4-3d25-4f85-9618-93992dce3402,Shree Shakti Ganapati Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.96011777,74.71879757,"",0.6309675574302673
+244618b7-d38e-4e77-a856-a602fbbb6b57,"Shree Gramadevi Bajaj, Yellapur",motorcycle_dealer,vehicle_dealer,,meta,CDLA-Permissive-2.0,14.96041151981,74.714508472889,,0.5221729278564453
+c2bb3a52-5683-4b35-86e8-d4dcfe3f5cce,Shree Sankalpa Hotel and Lodge,hotel,hotel,,meta,CDLA-Permissive-2.0,14.96020166,74.70726438,"sankalp sankirana, SH 6",0.8555760383605957
+46758e74-739f-430f-9cb7-6db91bb3a88c,Hotel Achha Comforts Inn,hotel,hotel,,meta,CDLA-Permissive-2.0,14.960084443822,74.706821427125,Ganesh Puram K.B.Road,0.8641790151596069
+aa481a83-567b-4a3b-ba7e-d04c1aead018,Primary Agricultural Credit Co Operative Society,party_and_event_planning,event_or_party_service,,meta,CDLA-Permissive-2.0,14.9605159,74.7068918,,0.5329415798187256
+e24ca4ca-5734-4865-80c9-1f0f209ac48d,Model Higher Primary School,elementary_school,elementary_school,,meta,CDLA-Permissive-2.0,14.9605884,74.7075763,,0.611568033695221
+cf9c58dd-9bc9-4455-8549-85c9657e70bd,Sri Mahati Services and Emission Testing Centre,insurance_agency,financial_service,,meta,CDLA-Permissive-2.0,14.95888994,74.70525899,"No,668, Hubli - Karwar Rd, near Court Road",0.6962710618972778
+824d6252-ddc9-4793-93d5-61a1f8f10dad,Hans Naturals,beauty_supply_store,personal_care_and_beauty_store,,meta,CDLA-Permissive-2.0,14.9591419,74.7061828,"C/o ACHHA COMFORTS INN, HOTEL INDRAPRASTHA, Opp vishwadarshan school, KARWAR - HUBLI ROAD,",0.72206050157547
+66722858-7413-4ca0-8028-467a7ef98328,APMC,restaurant,restaurant,,meta,CDLA-Permissive-2.0,14.9592618,74.71860464,State Highway 93,0.6702325940132141
+9988b68f-195b-4db2-9f12-9d1c8ab74267,Tree Park,park,park,,meta,CDLA-Permissive-2.0,14.95932459,74.71915995,,0.5514124035835266
+af232451-c84b-41ff-8d86-fe9702ae6499,Shanbhag Hotel,hotel,hotel,,meta,CDLA-Permissive-2.0,14.95718313,74.70283711,NH 67,0.8919569253921509
+bdbff5a7-82e9-4d90-b601-6919e2cd378d,RAK Ceramics,granite_supplier,supplier_or_distributor,,meta,CDLA-Permissive-2.0,14.95802034,74.7046872,"K E B ROAD, near IDHGA MAIDAN",0.6027352809906006
+65e55b48-b9d1-440b-b8a4-add5afd61aaf,Birla Opus Paint Gallery - Shri Guru Gajanan Enterprises,paint_store,hardware_home_and_garden_store,,Microsoft,CDLA-Permissive-2.0,14.9581353,74.704271,"K B Road, opp. Police Quarters",0.85
+8707b198-9ce6-4775-9dc2-5cd37b432347,Indraprasta Restaurant,restaurant,restaurant,,meta,CDLA-Permissive-2.0,14.95591431,74.70117545,ganeshpuram,0.873254656791687
+691c6cb2-65ba-4d8f-be5c-73e006700626,Chandaguli Ganapati Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.955906916689148,74.70119701674537,,0.7064018249511719
+f531375a-b0dd-44bd-ab92-c32e43354aa3,Achha comforts. Inn,hotel,hotel,,meta,CDLA-Permissive-2.0,14.955958807838,74.701117889942,Ganesh puram,0.8577256202697754
+5dbad89e-c45f-42b1-b9b0-8e7e64fd8b65,HDFC ERGO Insurance Agent: Dhanya Gajanana Naik,financial_service,financial_service,,Foursquare,Apache-2.0,14.9561528,74.6987396,No 1333,0.77
+19fa9921-98ab-439d-be6f-f35cd045458c,Mahaganapati Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.95660887,74.70158011,"Ajjappanakere, Tipu",0.3808594048023224
+b3ff74b3-ff0c-412c-a710-17b2087458a5,Shri Jyoti Garage,truck_repair,automotive_service,,meta,CDLA-Permissive-2.0,14.95644198,74.70262162,"",0.20141197741031647
+c5cf7d50-8198-4c07-9eec-39080bb7d464,Kavyal Sedanni,counseling,behavioral_or_mental_health_clinic,,meta,CDLA-Permissive-2.0,14.945904392718,74.825220108032,"Minoo Minaar Society,  E-wing, Ground floor, Veera Desai Rd, Near Jain Mandir.  Behind courtyard restaurant, Andheri west ",0.3286869525909424
+84c76a23-91b5-449e-9264-ac6df4fd47e0,Hulloor Mane Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.94604129,74.69444197,Hubli Karwar Road,0.5434406995773315
+47b86bbb-607a-418f-bad9-78d5fc7e66e6,Banana County Resorts,resort,resort,,meta,CDLA-Permissive-2.0,14.94449167,74.71370173,Billi Gadde,0.9658660888671875
+1e1d41a4-2a6e-420e-9737-34059a073997,Banana county restaurant,restaurant,restaurant,,meta,CDLA-Permissive-2.0,14.94506163,74.71356651,,0.35475224256515503
+40a0646b-859b-435c-a947-17e4a74335fd,Shriram Finance Limited,financial_service,financial_service,,Foursquare,Apache-2.0,14.9496863,74.6942455,"2nd Floor,Hubli Karwar Main Road",0.77
+671c7b0c-6da1-4a23-a1ae-611c2eef7503,Mobil India - Mobil Car Care Karnataka Auto Works,,,,Microsoft,CDLA-Permissive-2.0,14.9497095,74.6942901,"Indi Pump Karwar Road, Old Hubli, 580024",0.85
+a8f1db37-a47a-4691-9a41-aa5e2d4c0cde,Bala Tripura Sundari Shri Sharadamba Temple,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.95186139,74.69628259,Hubli - Karwar Rd,0.525057852268219
+31172100-e565-41f4-9ffe-6e45df28d176,Shreekrishna Residency,hotel,hotel,,meta,CDLA-Permissive-2.0,14.95093134,74.69575941,Hubli - Karwar Rd,0.9708104133605957
+2d43a34f-f6c2-403b-a3ea-c5093f61a32b,Shri Maha Ganapathi Motors Garage,auto_parts_store,vehicle_parts_store,,meta,CDLA-Permissive-2.0,14.95040105,74.69478967,Hubli Karwar Road,0.49466657638549805
+bacef461-1e96-464f-9a56-aba305a3286a,Revankar Motors Pvt Ltd,auto_dealer,auto_dealer,,meta,CDLA-Permissive-2.0,14.95411309,74.69881131,"Udupi Hotel Aramane, NH 52",0.2510433793067932
+2e907256-d8fb-442b-8d55-89283a2a6793,Sathodi Falls,river,river,,meta,CDLA-Permissive-2.0,14.950092166148,74.577255249023,,0.7376008629798889
+58d91044-c928-4115-bd0b-73b3e04b2116,Sathodi Falls,sports_and_recreation,sports_and_recreation,,meta,CDLA-Permissive-2.0,14.948,74.586,,0.8077363967895508
+3500c8f5-0552-4c3b-b618-c1ad69f13468,Government Higher Primary School Kattige,school,place_of_learning,,meta,CDLA-Permissive-2.0,14.977234250000006,74.60639659,,0.5585488080978394
+c941d230-9e89-4da6-802b-8e85c4c59e90,"Govt Higher primary school,Dehalli",elementary_school,elementary_school,,meta,CDLA-Permissive-2.0,14.97556618,74.62731715,,0.5724165439605713
+94fef32a-3f53-4554-8634-e43fab7c171a,Gramadevi Temple Yellapur,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.967043200000445,74.70856384999828,,0.7408316135406494
+c7f992d0-001f-405f-94ca-62a86cb656b4,Sree Siddhivinayaka Temple,religious_organization,religious_organization,,meta,CDLA-Permissive-2.0,14.97185333,74.71243,,0.5368127822875977
+d28842f7-4f2a-47ae-93cb-a23b1a1d5409,Devi Art and Crafts,arts_crafts_and_hobby_store,arts_crafts_and_hobby_store,,meta,CDLA-Permissive-2.0,14.97185907,74.71280441,"Near TSS Petrol Pump, Yellapur Ankola Hubli Road, NH67",0.3035430908203125
+9fb12f9d-e79d-4fc7-acb9-9a3378eacf8e,Holy Rosan High School,education,education,,meta,CDLA-Permissive-2.0,14.96977826,74.71311485,Yellapura,0.7375949621200562
+8c7115da-8e5e-4096-804f-bfdb1f35e8dd,Government Lower Primary School Sidlagundi,elementary_school,elementary_school,,meta,CDLA-Permissive-2.0,14.97019561,74.87459052,"",0.49352526664733887
+ee17cba7-9074-4f27-abf9-0e4df555662c,Mainalli Bus Stop,,,,meta,CDLA-Permissive-2.0,14.975737,74.888668,,0.528480052947998
+a20023d1-0005-4492-9fa8-e562caeb0692,Guru Garage,parking,parking,,meta,CDLA-Permissive-2.0,14.97353988,74.7127557,SH-93,0.3731731176376343
+a493cfb0-83c5-493c-8dfc-27d9c9a753b4,Hindustan Petroleum,gas_station,gas_station,,AllThePlaces,CC0-1.0,14.97661587,74.7132386,"Ground Floor, NH 63",0.9758664889931679
+4ef522ec-2343-4a55-9660-ef6f95ce883f,HDFC Bank,bank_or_credit_union,bank_or_credit_union,,Microsoft,CDLA-Permissive-2.0,14.9812401,74.8040101,"Survey No 75, Ground Floor, Plot No 18, Hubli Road, Mundgod",0.97
+15c5b800-ac63-4c17-a5a7-438bcc0134e9,"Hunashettikoppa,yallapur",agricultural_service,agricultural_service,,meta,CDLA-Permissive-2.0,14.983735055496,74.816124,yellapur to mundagod road ,0.5827819108963013
+3b634ea9-ca15-4fd9-bc1a-31b70ec52505,Shivapura HangingBridge,professional_service,professional_service,,meta,CDLA-Permissive-2.0,14.98735,74.64227,"Shivapura, Kattige",0.6364628076553345
+1b524519-de1d-4d36-afa6-a7ae842e6197,Ganesha Katte ಗಣೇಶ ಕಟ್ಟೆ,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.98735,74.64227,Dehalli bisgod main road,0.5967712998390198
+8b87f6c1-2231-4a72-958c-973e3d5cbf60,HDFC Bank,bank,bank_or_credit_union,,AllThePlaces,CC0-1.0,14.987393,74.55201,"Hdfc Bank Ltd., Grd. Floor, Baddi Enterprises, Near Bus Stand, Yellapur, Dist. Uttara Kannada, Karnataka - 581359",0.8
+cf690498-a60b-4023-a13f-bf7bc587849b,Rāmankop,mountain,mountain,,meta,CDLA-Permissive-2.0,14.99453897,74.77079843,"",0.6436630487442017
+d50ed8c4-c08d-457e-9984-3b4634c55bb9,Shirley Falls Yellapur,wildlife_sanctuary,animal_attraction,,meta,CDLA-Permissive-2.0,14.921347198088,74.660934470594,,0.8035879731178284
+7da49c03-21a8-4a75-ad3b-634740d879e0,Kodasalli Dam,historic_site,historic_site,,meta,CDLA-Permissive-2.0,14.91901342,74.53516123,"",0.7586787939071655
+22f50a3d-3469-4384-8e5d-f8c58f9efaab,Telangar Bus Stop,travel_service,travel_service,,meta,CDLA-Permissive-2.0,14.911853,74.618736,,0.5364664793014526
+8c14c4cd-6f77-4f27-8851-89f71ad3de5c,Governmentlower Primary School Belekani,school,place_of_learning,,meta,CDLA-Permissive-2.0,14.905138,74.686842,,0.5569208264350891
+eb033465-2eca-4113-91cf-520525eee435,Shirley Water Falls,nature_reserve,nature_reserve,,meta,CDLA-Permissive-2.0,14.89585003,74.66082381,Uttara Kannada,0.6086223721504211
+1be6db6a-aed4-4277-a961-0944b7794cf7,UK Nature Stay.,hotel,hotel,,meta,CDLA-Permissive-2.0,14.89602,74.7407,Chandaguli temple road,0.7335814237594604
+aa3e7fe0-d45a-4299-b6e7-ede9cd567416,Ghante Ganapathi  Chandaguli,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.89602,74.7407,"Shree Siddhivinayaka Devasthana Chandaguli, Post Chandaguli, Yellapur Talluk",0.7463681101799011
+d9dd97c0-d7b0-4be5-a687-78029e367781,Sarvodaya High School,high_school,high_school,,meta,CDLA-Permissive-2.0,14.89473445,74.58244781,SH 6,0.5972806215286255
+725bd6c7-0f93-4412-8eba-02092c41aa3a,Magod Homestay,hotel,hotel,,meta,CDLA-Permissive-2.0,14.86867,74.71984,"Hasinamane, Magod Colony",0.8027896285057068
+2c3500e7-96bc-415f-b46e-999aff03beec,Kampli Bus Stop,bus_station,public_transit_facility_or_service,,meta,CDLA-Permissive-2.0,14.877631,74.808866,Sirsi Yellapur Road,0.564181387424469
+334fab14-37bf-462d-a67c-711bb9bfc127,Magod Homestay,hotel,hotel,,meta,CDLA-Permissive-2.0,14.87698,74.7291599,"Hasinamane, Magod Colony",0.8051488399505615
+ad621a7c-a71a-48be-83af-66404d8015c3,Veerabadra Gudi,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.87296873,74.58711819,Jogalepal,0.31781643629074097
+642d02e0-790e-430d-bd96-b3396c90b1ff,H p s basal,middle_school,middle_school,,meta,CDLA-Permissive-2.0,14.87078847,74.55018955,SH-6,0.4543730616569519
+d0715dd8-8ea4-4696-8e18-495a92cc88d5,Kalār Gudda,mountain,mountain,,meta,CDLA-Permissive-2.0,14.8584,74.6006,,0.7182366847991943
+334b57db-9f92-4cc0-9be1-69d206ceb97a,Kalimath Temple,historic_site,historic_site,,meta,CDLA-Permissive-2.0,14.8632904,74.8143809,,0.5011807680130005
+7436b809-ced2-4839-ae9d-1ab62cbbe9d0,Manchikeri Post Office,post_office,shipping_or_delivery_service,,meta,CDLA-Permissive-2.0,14.85624919,74.81704823,Sirsi Yellapur Road,0.6277352571487427
+2bc4c25a-976f-46f6-acb2-7b22cd60fe57,Magoda Falls,nature_reserve,nature_reserve,,meta,CDLA-Permissive-2.0,14.84967547,74.75169805,"",0.8716919422149658
+926ebb07-90d0-43dd-a3a9-490682d865a9,Jenukallu Gudda,historic_site,historic_site,,meta,CDLA-Permissive-2.0,14.846327469748,74.719734191895,Near Magod Falls,0.8597029447555542
+062d129b-887f-477d-9ed2-f04e1e565528,"Jenukallu Gudda-Bedti River Valley, Yellapur",river,river,,meta,CDLA-Permissive-2.0,14.8511,74.64822,"581337, Yellapur, KA, India",0.5002696514129639
+bfefd5b0-b1a8-428e-be5c-dc738eb6a8b5,ಶ್ರೀ ರಾಮಲಿಂಗೇಶ್ವರ ದೇವಸ್ಥಾನ ಶ್ರೀ ಕ್ಷೇತ್ರ ಇಡಗುಂದಿ ಯಲ್ಲಾಪುರ ಉತ್ತರ ಕನ್ನಡ,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.85213,74.52413,SH-6,0.7684929966926575
+ebff68ee-7bec-4f9f-9f7f-36357932b2e8,Arabail Branch Post Office,post_office,shipping_or_delivery_service,,meta,CDLA-Permissive-2.0,14.84488768,74.64391793,Hubli Karwar Road,0.5582343935966492
+60eff5e3-d914-4a35-8797-7e2f1c78df7f,ಶ್ರೀ ಮಾರಿಕಾಂಬಾ ದೇವಸ್ಥಾನ ಮಣ್ಮನೆ.,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.7826,74.72989,,0.5291875004768372
+1ed27176-b15c-4205-8aa1-6fdbc6a57409,Vajrallikanta Falls,sports_and_recreation,sports_and_recreation,,meta,CDLA-Permissive-2.0,14.796666666667,74.541666666667,,0.7975007891654968
+1956226f-d606-4460-a37f-eccdd921afa5,Ramanguli Post Office,post_office,shipping_or_delivery_service,,meta,CDLA-Permissive-2.0,14.79644406,74.58442986,Hubli Karwar Road,0.5015086531639099
+fc23506e-88ab-41d5-ae02-71c911b29bb5,Shree Sai River View Jungle Resort,hotel,hotel,,meta,CDLA-Permissive-2.0,14.798990553388,74.583842754364,Ramanguli,0.5856813788414001
+cf84c646-f20b-4b2d-a707-fdf9a0cb0846,Kodlagadde Post Office,post_office,shipping_or_delivery_service,,meta,CDLA-Permissive-2.0,14.81020236,74.60351123,"",0.3871382772922516
+1443e5d9-32eb-4b74-b92e-27ec921eda81,Devitot Gudda,mountain,mountain,,meta,CDLA-Permissive-2.0,14.801666666667,74.683333333333,,0.7227327227592468
+34d22ca0-daa3-455b-860a-11a12bf8cfa2,Bhramarambha Devalaya,hindu_place_of_worship,hindu_place_of_worship,,meta,CDLA-Permissive-2.0,14.80899836,74.86980386,Bharatanahalli,0.48353907465934753
+34fdd291-fb39-4a1c-a093-983212ff440d,Bainbole Gudda,mountain,mountain,,meta,CDLA-Permissive-2.0,14.79,74.683888888889,,0.7458333373069763
+6938edd3-6ec6-4f04-b0d1-e7015af34b90,Shivaganga Falls,historic_site,historic_site,,meta,CDLA-Permissive-2.0,14.791302,74.75004,,0.462446004152298
+dcdb3c8c-a227-41ae-8ef9-3c251392bb22,Kundaragi,,,,meta,CDLA-Permissive-2.0,14.79234,74.87723,    ,0.5390425324440002
+313b6798-cc51-467d-a373-321a75ac7851,Dandeli Hornbill Adventure,travel_service,travel_service,,meta,CDLA-Permissive-2.0,14.82794986115,74.873027801514,"K C CIRCLE, KULGI ROAD, BESIDE TVS SHOWROOM",0.9110059142112732
+17e83c46-7213-4274-abe9-2103da123ef8,St.LAW Computer Institute,education,education,,meta,CDLA-Permissive-2.0,14.817370620155,74.8828125,"SHOP NO : 3 & 9 , SHAH ARCADE - 2 , NEAR INDIAN BANK , RANI SATI MARG , MALAD EAST ",0.8524913787841797
+938932ba-73d8-4bfc-a747-63fe24f3ecbf,U and I Mart,hardware_store,hardware_home_and_garden_store,,meta,CDLA-Permissive-2.0,14.81269855,74.83345731,Sirsi Yellapur Road,0.6011687517166138
+30f771d7-47d0-4285-a392-73fb1c2849aa,Gullapur Check Post,travel_and_transportation,travel_and_transportation,,meta,CDLA-Permissive-2.0,14.82183517,74.61931149,"",0.5269137620925903
+d6c26415-fe3c-43dc-9211-e218bfb78375,Nugle Gudda,mountain,mountain,,meta,CDLA-Permissive-2.0,14.81125886,74.57442972,"",0.7337917685508728
+3ecb1ed6-d276-4839-b3c1-7a3638ea388c,UK Souharda Credit Cooperative Ltd.,financial_service,financial_service,,meta,CDLA-Permissive-2.0,14.82325569,74.62025281,Branch Gullapur,0.37155458331108093

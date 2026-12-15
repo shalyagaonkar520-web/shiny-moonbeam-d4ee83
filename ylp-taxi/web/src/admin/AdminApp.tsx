@@ -390,13 +390,14 @@ function ServiceArea() {
 
 type PlaceStats = { total: number; radius_km: number; running: boolean;
   last: { started_at: string; finished_at: string | null; ok: boolean; total: number | null; error: string | null } | null;
+  by_kind?: Record<string, number>;
   last_ok: { finished_at: string; total: number; by_kind: Record<string, number>; source: string } | null };
 
 const KIND_NAMES: Record<string, string> = {
   highway: 'Roads & streets', building: 'Buildings', amenity: 'Services (schools, hospitals, temples, banks…)', shop: 'Shops',
   place: 'Villages, hamlets & areas', addr: 'House numbers / addresses', landuse: 'Land areas', natural: 'Natural features', waterway: 'Rivers & streams',
   tourism: 'Tourism', leisure: 'Leisure & parks', office: 'Offices', healthcare: 'Healthcare', boundary: 'Boundaries',
-  railway: 'Railway', public_transport: 'Bus stops & transport', historic: 'Historic', man_made: 'Man-made', craft: 'Crafts', other: 'Other',
+  railway: 'Railway', public_transport: 'Bus stops & transport', historic: 'Historic', man_made: 'Man-made', craft: 'Crafts', business: 'Shops & businesses (Overture Maps)', other: 'Other',
 };
 
 function MapPlaces() {
@@ -407,7 +408,7 @@ function MapPlaces() {
   useEffect(() => { if (!s?.running) return; const t = setInterval(load, 5000); return () => clearInterval(t); }, [s?.running, load]);
   const refresh = async () => { setErr(null); try { await api('/admin/places/sync', { method: 'POST' }); setS((x) => (x ? { ...x, running: true } : x)); } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not start.'); } };
   if (!s) return <Card className="p-6 text-gray-500">{err || 'Loading…'}</Card>;
-  const kinds = s.last_ok ? Object.entries(s.last_ok.by_kind).sort((a, b) => b[1] - a[1]) : [];
+  const kinds = Object.entries(s.by_kind ?? s.last_ok?.by_kind ?? {}).sort((a, b) => b[1] - a[1]);
   return (
     <Card className="p-4 sm:p-6 max-w-2xl space-y-3">
       <div className="flex items-start justify-between gap-3">

@@ -9,6 +9,7 @@
     "migrate": "node src/migrate-cli.js",
     "seed": "node src/seed-cli.js",
     "places:import": "node src/import-places-cli.js",
+    "places:overture": "node src/import-overture-cli.js",
     "test": "node --test --test-timeout=120000 --test-reporter=spec test/flow.test.js"
   },
   "dependencies": {

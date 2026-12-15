@@ -180,7 +180,7 @@ for (let i = 0; i < list.length; i += 500) {
      ON CONFLICT (osm_type, osm_id) DO UPDATE SET name = EXCLUDED.name, name_search = EXCLUDED.name_search, kind = EXCLUDED.kind,
        address = EXCLUDED.address, lat = EXCLUDED.lat, lng = EXCLUDED.lng, updated_at = now()`, params);
 }
-await query('DELETE FROM places WHERE updated_at < $1', [importStart]);
+await query("DELETE FROM places WHERE osm_type IN ('n','w','r') AND updated_at < $1", [importStart]); // Overture rows ('o') are kept
 await query("DELETE FROM geo_cache WHERE key LIKE 'search%'"); // old search answers are out of date
 await query('UPDATE place_syncs SET finished_at = now(), ok = true, total = $2, by_kind = $3 WHERE id = $1', [run.id, list.length, JSON.stringify(byGroup)]);
 console.log(`[import] ✔ saved ${list.length.toLocaleString()} places to the database. Search uses them straight away.`);
