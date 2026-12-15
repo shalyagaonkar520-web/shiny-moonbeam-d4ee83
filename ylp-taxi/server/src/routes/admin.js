@@ -81,6 +81,21 @@ adminRouter.put('/service-area', wrap(async (req, res) => {
 
 // ---- map places (local OpenStreetMap copy) ---------------------------------------
 adminRouter.get('/places', wrap(async (_req, res) => res.json(await placeStats())));
+// The whole place list as a spreadsheet (opens in Excel), nearest to Yellapur first.
+adminRouter.get('/places.csv', wrap(async (_req, res) => {
+  const { lat, lng } = config.center;
+  const { rows } = await query(
+    `SELECT name, kind, address, lat, lng, osm_type || osm_id AS osm,
+            round((sqrt(power((lat - $1) * 110.6, 2) + power((lng - $2) * 111.32 * cos(radians($1)), 2)))::numeric, 2) AS km
+       FROM places ORDER BY km`, [lat, lng]);
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = ['name,type,address,distance_km,lat,lng,openstreetmap_id'];
+  for (const r of rows) lines.push([esc(r.name), esc(r.kind), esc(r.address), r.km, r.lat, r.lng, r.osm].join(','));
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="yellapur-places.csv"');
+  res.send('\ufeff' + lines.join('\n'));
+}));
+
 adminRouter.post('/places/sync', wrap(async (req, res) => {
   const stats = await placeStats();
   if (!stats.running) syncPlaces({ reason: `admin ${req.user.email}` }).catch(() => {});

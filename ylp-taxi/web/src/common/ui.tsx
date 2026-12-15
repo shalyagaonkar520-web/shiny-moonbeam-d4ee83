@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 
-export function Logo({ dark = false }: { dark?: boolean }) {
+export function Logo({ dark = false, size = 'md' }: { dark?: boolean; size?: 'md' | 'lg' }) {
+  const lg = size === 'lg';
   return (
-    <div className="flex items-center gap-2 select-none">
-      <span className="grid place-items-center w-9 h-9 rounded-xl bg-ink text-xl" aria-hidden>🚕</span>
-      <span className={`font-black tracking-tight text-lg ${dark ? 'text-white' : 'text-ink'}`}>
-        YLP <span className="bg-ylp text-ink px-1.5 rounded-md">TAXI</span>
+    <div className={`flex items-center select-none whitespace-nowrap ${lg ? 'gap-2.5' : 'gap-2'}`}>
+      <span className={`grid place-items-center bg-ink ${lg ? 'w-11 h-11 sm:w-12 sm:h-12 rounded-2xl text-[24px] sm:text-[28px]' : 'w-9 h-9 rounded-xl text-xl'}`} aria-hidden>🚕</span>
+      <span className={`font-black tracking-tight ${lg ? 'text-[22px] sm:text-[26px] leading-none' : 'text-lg'} ${dark ? 'text-white' : 'text-ink'}`}>
+        YLP <span className={`bg-ylp text-ink rounded-lg ${lg ? 'px-2 py-0.5' : 'px-1.5'}`}>TAXI</span>
       </span>
     </div>
   );

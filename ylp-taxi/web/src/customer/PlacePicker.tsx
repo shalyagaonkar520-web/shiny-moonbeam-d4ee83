@@ -13,7 +13,7 @@ type Props = {
   onClose: () => void;
 };
 
-// Loaded once per page: the nearest of every named OpenStreetMap place around Yellapur.
+// Loaded once per page: the nearest of every saved place around Yellapur.
 type AllPlaces = { places: Place[]; total?: number; radius_km?: number; warning?: string };
 let allPlaces: Promise<AllPlaces> | null = null;
 const loadAll = (near: LatLng) => (allPlaces ??= api<AllPlaces>(`/places/all?lat=${near.lat}&lng=${near.lng}`)
@@ -134,7 +134,6 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
           {!loadingLocal && q.trim().length >= 2 && results.length === 0 && !searching && (
             <p className="px-4 py-6 text-sm text-gray-500">No mapped place matches “{q}”. Not every place is on the map yet: use <b>Add “{q.trim()}” yourself</b> above.</p>
           )}
-          <p className="px-4 py-4 text-[11px] text-gray-400">Place data © OpenStreetMap contributors (ODbL).</p>
         </div>
       ) : (
         <div className="flex-1 relative">

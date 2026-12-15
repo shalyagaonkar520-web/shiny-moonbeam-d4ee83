@@ -172,7 +172,7 @@ export default function CustomerApp() {
     const pk = booking ? booking.pickup : pickup;
     const dp = booking ? booking.drop : drop;
     const inRide = booking?.status === 'RIDE_IN_PROGRESS';
-    if (pk && !inRide) out.push({ id: 'pickup', kind: 'pickup', lat: pk.lat, lng: pk.lng, draggable: !booking, title: 'Pickup' });
+    if (pk && !inRide) out.push({ id: 'pickup', kind: 'pickup', lat: pk.lat, lng: pk.lng, draggable: !booking, title: 'Pickup', label: booking ? 'Pickup' : 'My Location' });
     if (dp && (!booking || inRide || booking.status === 'DRIVER_SEARCHING' || booking.status === 'COMPLETED')) out.push({ id: 'drop', kind: 'drop', lat: dp.lat, lng: dp.lng, title: 'Destination' });
     const dl = live ?? booking?.driver?.location;
     if (booking && dl && ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'RIDE_IN_PROGRESS'].includes(booking.status)) out.push({ id: 'driver', kind: 'driver', lat: dl.lat, lng: dl.lng, title: 'Your driver' });
@@ -199,14 +199,14 @@ export default function CustomerApp() {
     <div className="h-full relative overflow-hidden bg-gray-100">
       {/* Map fills the screen */}
       <div className="absolute inset-0">
-        <MapView center={center} zoom={15} tileUrl={cfg?.tileUrl} pins={pins} route={routeLine} routeColor={booking ? '#111' : '#2563eb'} fitKey={fit} onPinDrag={onPinDrag} padBottom={sheetH} />
+        <MapView center={center} zoom={15} tileUrl={cfg?.tileUrl} pins={pins} route={routeLine} routeColor="#2563eb" fitKey={fit} onPinDrag={onPinDrag} padBottom={sheetH} />
       </div>
 
       {/* Top bar */}
       <div className="absolute top-0 left-0 right-0 z-[500] p-3 pointer-events-none">
         <div className="flex items-center justify-between">
-          <div className="pointer-events-auto bg-white/95 backdrop-blur rounded-2xl px-3 py-2 shadow-md"><Logo /></div>
-          {cfg?.testMode && <span className="pointer-events-auto text-[10px] font-black bg-red-600 text-white rounded-full px-2 py-1 shadow mr-12">TEST MODE</span>}
+          <div className="pointer-events-auto bg-white rounded-[22px] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,.16)]"><Logo size="lg" /></div>
+          {cfg?.testMode && <span className="pointer-events-auto whitespace-nowrap text-xs sm:text-sm font-black tracking-wide bg-red-600 text-white rounded-full px-3 sm:px-4 py-2 shadow-lg mr-[64px]">TEST MODE</span>}
         </div>
       </div>
 
@@ -218,25 +218,25 @@ export default function CustomerApp() {
       <div className="absolute left-0 right-0 bottom-0 z-[600] p-3">
         <div className="mx-auto max-w-md" ref={sheetRef}>
           {!booking ? (
-            <Card className="p-4 space-y-3">
+            <Card className="p-4 sm:p-5 space-y-3 !rounded-[28px] shadow-[0_-4px_30px_rgba(0,0,0,.14)]">
               <button onClick={detect} disabled={locating}
-                className="w-full flex items-center justify-center gap-2 rounded-2xl border-2 border-ink py-3 font-black cursor-pointer active:scale-[.98] disabled:opacity-60">
-                <span aria-hidden>◎</span> {locating ? 'Detecting…' : 'Detect My Location'}
+                className="w-full flex items-center justify-center gap-3 rounded-[22px] border-2 border-ink bg-white py-3.5 text-xl font-extrabold cursor-pointer active:scale-[.98] disabled:opacity-60 shadow-sm">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.2" fill="currentColor" /><path d="M12 1.5v3.2M12 19.3v3.2M1.5 12h3.2M19.3 12h3.2" /></svg> {locating ? 'Detecting…' : 'Detect My Location'}
               </button>
 
-              <div className="rounded-2xl bg-gray-50 border border-gray-100 divide-y divide-gray-100">
-                <button onClick={() => setPicker('pickup')} className="w-full flex items-center gap-3 px-3 py-3 text-left cursor-pointer">
-                  <span className="w-3 h-3 rounded-full bg-green-600 shrink-0" aria-hidden />
+              <div className="rounded-[22px] bg-gray-50 border border-gray-100 divide-y divide-gray-200/70">
+                <button onClick={() => setPicker('pickup')} className="w-full flex items-center gap-4 px-4 py-3 text-left cursor-pointer">
+                  <span className="w-4 h-4 rounded-full bg-green-600 shrink-0" aria-hidden />
                   <span className="min-w-0">
-                    <span className="block text-[11px] font-bold text-gray-500">PICKUP</span>
-                    <span className={`block truncate font-semibold ${pickup ? '' : 'text-gray-400'}`}>{pickup?.address || 'Detect location or choose pickup'}</span>
+                    <span className="block text-xs font-extrabold tracking-wider text-gray-500">PICKUP</span>
+                    <span className={`block truncate text-lg font-medium ${pickup ? 'text-ink' : 'text-gray-400'}`}>{pickup?.address || 'Detect location or choose pickup'}</span>
                   </span>
                 </button>
-                <button onClick={() => setPicker('drop')} className="w-full flex items-center gap-3 px-3 py-3 text-left cursor-pointer">
-                  <span className="w-3 h-3 rounded-sm bg-red-600 shrink-0" aria-hidden />
+                <button onClick={() => setPicker('drop')} className="w-full flex items-center gap-4 px-4 py-3 text-left cursor-pointer">
+                  <span className="w-4 h-4 rounded-full bg-red-600 shrink-0" aria-hidden />
                   <span className="min-w-0">
-                    <span className="block text-[11px] font-bold text-gray-500">DESTINATION</span>
-                    <span className={`block truncate font-semibold ${drop ? '' : 'text-gray-400'}`}>{drop?.address || 'Where to?'}</span>
+                    <span className="block text-xs font-extrabold tracking-wider text-gray-500">DESTINATION</span>
+                    <span className={`block truncate text-lg font-medium ${drop ? 'text-ink' : 'text-gray-400'}`}>{drop?.address || 'Where to?'}</span>
                   </span>
                 </button>
               </div>
@@ -245,15 +245,18 @@ export default function CustomerApp() {
               {quoting && <p className="text-sm text-gray-500 text-center">Working out route and fare…</p>}
               {quote && (
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">DISTANCE</p><p className="font-black">{quote.distance_km} km</p></div>
-                  <div className="rounded-2xl bg-gray-50 py-2"><p className="text-[11px] font-bold text-gray-500">TIME</p><p className="font-black">{Math.max(1, Math.round(quote.duration_min))} min</p></div>
-                  <div className="rounded-2xl bg-ylp py-2"><p className="text-[11px] font-bold text-ink/70">FARE</p><p className="font-black">{rupees(quote.fare)}</p></div>
+                  <div className="rounded-[18px] bg-gray-50 border border-gray-100 py-2.5"><p className="text-xs font-extrabold tracking-wider text-gray-500">DISTANCE</p><p className="text-2xl font-black tabular-nums">{quote.distance_km} km</p></div>
+                  <div className="rounded-[18px] bg-gray-50 border border-gray-100 py-2.5"><p className="text-xs font-extrabold tracking-wider text-gray-500">TIME</p><p className="text-2xl font-black tabular-nums">{Math.max(1, Math.round(quote.duration_min))} min</p></div>
+                  <div className="rounded-[18px] bg-ylp py-2.5 shadow-sm"><p className="text-xs font-extrabold tracking-wider text-ink/70">FARE</p><p className="text-2xl font-black tabular-nums">{rupees(quote.fare)}</p></div>
                 </div>
               )}
               {quote?.route_source === 'estimate' && <p className="text-[11px] text-amber-700">Road route unavailable right now: distance is an estimate.</p>}
               <ErrorText msg={err} />
-              <Button onClick={() => book()} disabled={!quote || busy || quoting}>{busy ? 'Booking…' : quote ? 'BOOK YOUR RIDE' : 'Book a Ride'}</Button>
-              {quote && <p className="text-[11px] text-gray-500 text-center">Pay the driver directly in cash or UPI.</p>}
+              <button onClick={() => book()} disabled={!quote || busy || quoting}
+                className="w-full flex items-center justify-center gap-3 rounded-[22px] bg-ylp hover:bg-ylp-dark py-4 text-xl font-black tracking-wide text-ink shadow-md cursor-pointer active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed">
+                <svg width="34" height="30" viewBox="0 0 34 30" aria-hidden><rect x="12" y="1" width="10" height="5" rx="1.5" fill="#111" /><path d="M7 12l3-6.5c.5-1 1.4-1.5 2.4-1.5h9.2c1 0 1.9.5 2.4 1.5L27 12h2.5c1.4 0 2.5 1.1 2.5 2.5V23c0 1.1-.9 2-2 2h-1v1.5c0 1.4-1.1 2.5-2.5 2.5S24 27.9 24 26.5V25H10v1.5C10 27.9 8.9 29 7.5 29S5 27.9 5 26.5V25H4c-1.1 0-2-.9-2-2v-8.5C2 13.1 3.1 12 4.5 12z" fill="#111" /><path d="M10.2 12l2.2-5h9.2l2.2 5z" fill="#facc15" /><circle cx="8" cy="18.5" r="2.3" fill="#facc15" /><circle cx="26" cy="18.5" r="2.3" fill="#facc15" /></svg> {busy ? 'BOOKING…' : 'BOOK YOUR RIDE'}
+              </button>
+              <p className="text-sm text-gray-600 text-center">Pay the driver directly in cash or UPI.</p>
             </Card>
           ) : (
             <RideCard booking={booking} live={live} onUpdate={setBooking} onNew={newRide} />

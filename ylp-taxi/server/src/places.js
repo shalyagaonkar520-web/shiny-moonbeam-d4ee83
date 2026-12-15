@@ -11,7 +11,7 @@ import { haversineKm, round } from './util.js';
 
 const KIND_KEYS = ['place', 'amenity', 'shop', 'healthcare', 'tourism', 'leisure', 'office', 'craft', 'public_transport',
   'railway', 'aeroway', 'historic', 'man_made', 'building', 'landuse', 'natural', 'waterway', 'highway', 'boundary'];
-const kindOf = (t) => { for (const k of KIND_KEYS) if (t[k]) return `${k}=${t[k]}`; return 'other'; };
+export const kindOf = (t) => { for (const k of KIND_KEYS) if (t[k]) return `${k}=${t[k]}`; return 'other'; };
 const group = (kind) => kind.split('=')[0];
 
 const ua = () => `YLP-TAXI/1.0${config.nominatimContact ? ` (${config.nominatimContact})` : ''}`;
@@ -100,6 +100,11 @@ async function saveRows(rows) {
 
 async function doSync(reason) {
   const radius = config.placesRadiusKm;
+  // Retries are not needed once a good list exists (for example after a file import).
+  if (reason === 'retry' || reason === 'first request') {
+    const { rows: [ok] } = await query("SELECT 1 FROM place_syncs WHERE ok AND finished_at > now() - interval '7 days' LIMIT 1");
+    if (ok) { progress = null; return { ok: true, skipped: true }; }
+  }
   // Carry on a download that failed part-way in the last 6 hours; otherwise start fresh.
   if (!progress || Date.now() - progress.startedAt > 6 * 3600_000 || reason === 'weekly') {
     progress = { startedAt: new Date(), done: new Set(), source: '' };
@@ -111,6 +116,13 @@ async function doSync(reason) {
   try {
     for (let i = 0; i < list.length; i++) {
       if (progress.done.has(i)) continue;
+      const { rows: [newer] } = await query('SELECT 1 FROM place_syncs WHERE ok AND finished_at > $1 LIMIT 1', [progress.startedAt]);
+      if (newer) {
+        await query('UPDATE place_syncs SET finished_at = now(), ok = false, error = $2 WHERE id = $1', [run.id, 'stopped: a newer place list was saved']);
+        console.log('[places] a newer place list was saved (file import); stopping this download.');
+        progress = null;
+        return { ok: true, skipped: true };
+      }
       const bb = list[i];
       const ql = `[out:json][timeout:110];(node["name"](${bb});way["name"](${bb});relation["name"]["type"!~"^(route|route_master|network|superroute)$"](${bb}););out center tags;`;
       const { json, source: src } = await overpass(ql);

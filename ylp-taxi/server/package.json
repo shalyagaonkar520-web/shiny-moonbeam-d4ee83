@@ -8,6 +8,7 @@
     "dev": "node --watch src/index.js",
     "migrate": "node src/migrate-cli.js",
     "seed": "node src/seed-cli.js",
+    "places:import": "node src/import-places-cli.js",
     "test": "node --test --test-timeout=120000 --test-reporter=spec test/flow.test.js"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "embedded-postgres": "^17.5.0-beta.15",
+    "osm-pbf-parser": "^2.3.0",
     "socket.io-client": "^4.8.1"
   }
 }

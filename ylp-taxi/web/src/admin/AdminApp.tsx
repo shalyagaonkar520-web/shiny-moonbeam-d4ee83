@@ -392,7 +392,7 @@ type PlaceStats = { total: number; radius_km: number; running: boolean;
 
 const KIND_NAMES: Record<string, string> = {
   highway: 'Roads & streets', building: 'Buildings', amenity: 'Services (schools, hospitals, temples, banks…)', shop: 'Shops',
-  place: 'Villages, hamlets & areas', landuse: 'Land areas', natural: 'Natural features', waterway: 'Rivers & streams',
+  place: 'Villages, hamlets & areas', addr: 'House numbers / addresses', landuse: 'Land areas', natural: 'Natural features', waterway: 'Rivers & streams',
   tourism: 'Tourism', leisure: 'Leisure & parks', office: 'Offices', healthcare: 'Healthcare', boundary: 'Boundaries',
   railway: 'Railway', public_transport: 'Bus stops & transport', historic: 'Historic', man_made: 'Man-made', craft: 'Crafts', other: 'Other',
 };
@@ -419,6 +419,7 @@ function MapPlaces() {
       {s.running && <p className="text-sm text-amber-700 font-semibold">Downloading from OpenStreetMap. This can take a few minutes when the servers are busy.</p>}
       {s.last && !s.last.ok && s.last.finished_at && !s.running && <p className="text-sm text-red-700">Last try failed: {s.last.error}. It retries on its own.</p>}
       {s.last_ok && <p className="text-xs text-gray-500">Updated {new Date(s.last_ok.finished_at).toLocaleString()} from {s.last_ok.source}. Refreshes every week.</p>}
+      {s.total > 0 && <a href="/api/admin/places.csv" download className="inline-block rounded-full border-2 border-ink px-4 py-2 text-sm font-black">⬇ DOWNLOAD FULL LIST (EXCEL / CSV)</a>}
       {kinds.length > 0 && (
         <ul className="grid sm:grid-cols-2 gap-x-4 text-sm">
           {kinds.map(([k, n]) => <li key={k} className="flex justify-between border-b border-gray-100 py-1"><span>{KIND_NAMES[k] || k}</span><b className="tabular-nums">{n.toLocaleString('en-IN')}</b></li>)}
