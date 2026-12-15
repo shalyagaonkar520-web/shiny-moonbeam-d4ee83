@@ -15,7 +15,7 @@ const CHOSEN_KEY = 'mintoo_yellapur_choice';
 const TAXI_URL: string = (import.meta.env.VITE_TAXI_URL as string | undefined)?.trim() || 'https://taxi.momsmagic.shop/';
 
 /** Locked for now: Taxi shows COMING SOON and opens nothing, even if VITE_TAXI_URL is set. Set to false to launch. */
-const TAXI_LOCKED = true;
+const TAXI_LOCKED = false;
 
 function alreadyChosen(): boolean {
   try {
