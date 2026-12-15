@@ -16,8 +16,9 @@ export const DRIVER_ACTIVE = ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'PICKUP_OTP_
 export const TRANSITIONS = {
   BOOKING_CREATED: ['DRIVER_SEARCHING', 'CANCELLED'],
   DRIVER_SEARCHING: ['DRIVER_ACCEPTED', 'CANCELLED', 'EXPIRED', 'NO_DRIVER_AVAILABLE'],
-  DRIVER_ACCEPTED: ['DRIVER_ARRIVING', 'CANCELLED'],
-  DRIVER_ARRIVING: ['PICKUP_OTP_VERIFIED', 'CANCELLED'],
+  // Back to DRIVER_SEARCHING: the rider dropped the ride before pickup, so it is offered to the other riders.
+  DRIVER_ACCEPTED: ['DRIVER_ARRIVING', 'CANCELLED', 'DRIVER_SEARCHING'],
+  DRIVER_ARRIVING: ['PICKUP_OTP_VERIFIED', 'CANCELLED', 'DRIVER_SEARCHING'],
   PICKUP_OTP_VERIFIED: ['RIDE_IN_PROGRESS'],
   RIDE_IN_PROGRESS: ['COMPLETED'],
 };
@@ -207,7 +208,8 @@ export async function acceptBooking(driver, bookingId) {
     // The one atomic step: whoever's UPDATE finds the ride still unassigned wins.
     const { rows } = await db.query(
       `UPDATE bookings SET status = 'DRIVER_ACCEPTED', driver_id = $2, vehicle_id = $3, accepted_at = now(), updated_at = now()
-        WHERE id = $1 AND status = 'DRIVER_SEARCHING' AND driver_id IS NULL AND expires_at > now() RETURNING id`,
+        WHERE id = $1 AND status = 'DRIVER_SEARCHING' AND driver_id IS NULL AND expires_at > now()
+          AND NOT EXISTS (SELECT 1 FROM ride_rejections r WHERE r.booking_id = $1 AND r.driver_id = $2) RETURNING id`,
       [bookingId, driver.id, veh?.id ?? null]
     );
     if (!rows[0]) throw new HttpError(409, 'Sorry, this ride was already taken or is no longer available.', 'taken');
@@ -315,6 +317,26 @@ export async function completeRide(driver, bookingId) {
 }
 
 // ---- cancel / otp / expiry ----------------------------------------------------------
+/**
+ * A rider drops a ride they accepted, before pickup. The customer is not left stranded: the ride goes back to
+ * DRIVER_SEARCHING and is offered to every other online rider (never again to this one), with a fresh search window.
+ */
+export async function riderDropRide(driver, bookingId, reason = '') {
+  const why = String(reason || '').slice(0, 200);
+  await tx(async (db) => {
+    const b = (await db.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [bookingId])).rows[0];
+    if (!b || b.driver_id !== driver.id) throw new HttpError(404, 'Ride not found.');
+    if (!['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status)) throw new HttpError(409, 'After pickup the ride can only be completed.', 'not_cancellable');
+    await move(db, bookingId, b.status, 'DRIVER_SEARCHING', { type: 'driver', id: driver.id }, `Rider cancelled${why ? ': ' + why : ''}`,
+      { driver_id: null, vehicle_id: null, accepted_at: null, arrived_at: null,
+        expires_at: new Date(Date.now() + config.searchTimeoutSec * 1000) });
+    await db.query('INSERT INTO ride_rejections (booking_id, driver_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [bookingId, driver.id]);
+  });
+  const b = await publish(bookingId, { fresh: true });
+  notifyBoth(`🔁 RIDER CANCELLED, finding another rider\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name} (${b.customer_phone})${why ? `\nReason: ${why}` : ''}`, bookingId);
+  return b;
+}
+
 export async function cancelBooking(actor, bookingId, reason = '') {
   const cancellable = { customer: ['DRIVER_SEARCHING', 'DRIVER_ACCEPTED', 'DRIVER_ARRIVING'], driver: ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'], admin: LIVE };
   await tx(async (db) => {

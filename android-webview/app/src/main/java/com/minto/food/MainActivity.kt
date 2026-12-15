@@ -711,6 +711,28 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun isTracking(): Boolean = riderAllowed && RideTrackingService.running
+
+        /** Opens Google Maps turn-by-turn navigation (two-wheeler mode) to the pickup or drop point. */
+        @JavascriptInterface
+        fun openNavigation(lat: Double, lng: Double) {
+            if (!riderAllowed || lat !in -90.0..90.0 || lng !in -180.0..180.0) return
+            runOnUiThread { openGoogleNavigation(lat, lng) }
+        }
+    }
+
+    private fun openGoogleNavigation(lat: Double, lng: Double) {
+        val nav = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$lat,$lng&mode=l"))
+            .setPackage("com.google.android.apps.maps")
+        try {
+            startActivity(nav)
+        } catch (e: ActivityNotFoundException) {
+            // No Google Maps app: open directions in the browser instead.
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$lat,$lng&travelmode=driving&dir_action=navigate")))
+            } catch (e2: ActivityNotFoundException) {
+                Toast.makeText(this, "Install Google Maps for navigation", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     inner class AndroidBridge {

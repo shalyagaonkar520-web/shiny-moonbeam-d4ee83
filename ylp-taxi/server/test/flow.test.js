@@ -592,6 +592,41 @@ test('readings queued offline by the app count in order; an older reading never 
   const ok = await driver.post('/api/driver/location', { lat: PICK.lat + 0.006, lng: PICK.lng, accuracy: 6 });
   assert.equal(ok.status, 200);
   assert.ok(Math.abs(ok.body.travelled_km - 6 * 0.1106) < 0.02);
-  await driver.post(`/api/driver/bookings/${bk.id}/cancel`, { reason: 'test' });
+  await query("UPDATE bookings SET status = 'CANCELLED' WHERE id = $1", [bk.id]); // free the rider for the next test
   driver.close(); cust.close();
+});
+
+test('a rider who cancels before pickup passes the ride to the other riders; the customer keeps it', async () => {
+  const { c: d1 } = await staff('driver@test.local', 'Driver2024x');
+  const d2 = new Client(base);
+  assert.equal((await d2.post('/api/auth/login', { email: 'second@test.local', password: 'Second2024x' })).status, 200);
+  for (const d of [d1, d2]) { await d.post('/api/driver/online', { online: true }); await d.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 5 }); }
+  const s2 = await d2.connect();
+  const cust = await newCustomer('Dropped', '9000000021');
+  const sc = await cust.connect();
+  const bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  assert.equal((await d1.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await d1.post(`/api/driver/bookings/${bk.id}/start`);
+
+  const reoffer = s2.waitFor('ride:new', (p) => p.id === bk.id, 4000);
+  const back = sc.waitFor('booking:update', (p) => p.id === bk.id && p.status === 'DRIVER_SEARCHING', 4000);
+  const r = await d1.post(`/api/driver/bookings/${bk.id}/cancel`, { reason: 'Scooter problem' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  await reoffer;                                   // the other rider is alerted again
+  const seen = await back;                         // the customer is told, and keeps the booking
+  assert.equal(seen.driver, null);
+  assert.equal((await d1.get('/api/driver/state')).body.active, null, 'the rider who cancelled is free');
+  assert.ok(!(await d1.get('/api/driver/state')).body.requests.some((o) => o.id === bk.id), 'never offered back to them');
+  assert.ok((await d2.get('/api/driver/state')).body.requests.some((o) => o.id === bk.id));
+  assert.equal((await d1.post(`/api/driver/bookings/${bk.id}/accept`)).status, 409, 'cannot take it back');
+  assert.equal((await d2.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200, 'another rider takes it');
+  const view = (await cust.get(`/api/customer/bookings/${bk.id}`)).body.booking;
+  assert.equal(view.status, 'DRIVER_ACCEPTED');
+  assert.equal(view.driver.name, 'Second Driver');
+  // After pickup a rider cannot drop the ride.
+  await d2.post(`/api/driver/bookings/${bk.id}/start`);
+  assert.equal((await d2.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 200);
+  assert.equal((await d2.post(`/api/driver/bookings/${bk.id}/cancel`, { reason: 'x' })).status, 409);
+  await query("UPDATE bookings SET status = 'CANCELLED' WHERE id = $1", [bk.id]);
+  [d1, d2, cust].forEach((c) => c.close());
 });

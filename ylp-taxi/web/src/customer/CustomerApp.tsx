@@ -66,7 +66,14 @@ export default function CustomerApp() {
   useEffect(() => {
     if (!customer) return;
     const s = getSocket();
+    const seen = new Map<string, string>();
     const onUpdate = (b: Booking) => {
+      const before = seen.get(b.id);
+      seen.set(b.id, b.status);
+      if (b.status === 'DRIVER_SEARCHING' && (before === 'DRIVER_ACCEPTED' || before === 'DRIVER_ARRIVING')) {
+        setLive(null); setAcceptedPop(null); setFit((f) => f + 1);
+        setToast('Your rider had to cancel. Finding another rider near you…');
+      }
       setBooking((cur) => (cur && cur.id !== b.id && LIVE.includes(cur.status) ? cur : b));
       if (b.status === 'DRIVER_ACCEPTED') {
         setFit((f) => f + 1);

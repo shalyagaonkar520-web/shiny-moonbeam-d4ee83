@@ -55,6 +55,35 @@ export function osmDirections(a: LatLng, b: LatLng) {
   return `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${a.lat}%2C${a.lng}%3B${b.lat}%2C${b.lng}`;
 }
 
+/** Google Maps turn-by-turn to a point (opens the Google Maps app on phones that have it). */
+export function googleNavUrl(to: LatLng) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}&travelmode=driving&dir_action=navigate`;
+}
+
+type NativeNav = { openNavigation?: (lat: number, lng: number) => void };
+const nativeNav = () => (window as unknown as { MintoRider?: NativeNav }).MintoRider;
+
+/**
+ * Starts Google Maps navigation. In the Minto Android app it opens Google Maps straight into two-wheeler
+ * navigation. In a browser it uses a tab opened during the tap (`pre`), since browsers block tabs opened
+ * after a network call; without one it opens a new tab directly.
+ */
+export function startNavigation(to: LatLng, pre?: Window | null) {
+  const n = nativeNav();
+  if (n?.openNavigation) {
+    try { pre?.close(); n.openNavigation(to.lat, to.lng); return; } catch { /* old app build: fall through */ }
+  }
+  const url = googleNavUrl(to);
+  if (pre && !pre.closed) pre.location.href = url;
+  else window.open(url, '_blank', 'noopener');
+}
+
+/** Call during the tap, before a network call, so navigation can open afterwards (browsers only). */
+export function reserveNavTab(): Window | null {
+  if (nativeNav()?.openNavigation) return null;
+  try { return window.open('about:blank', '_blank'); } catch { return null; }
+}
+
 export function kmBetween(a: LatLng, b: LatLng) {
   const r = (d: number) => (d * Math.PI) / 180;
   const x = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lng - a.lng) / 2) ** 2;

@@ -5,7 +5,7 @@ import { query } from '../db.js';
 import { HttpError, wrap } from '../util.js';
 import { requireReady } from '../auth.js';
 import {
-  acceptBooking, rejectBooking, startPickup, verifyPickupOtp, completeRide, cancelBooking,
+  acceptBooking, rejectBooking, startPickup, verifyPickupOtp, completeRide, riderDropRide,
   recordDriverLocation, loadBooking, driverView, openRequestsFor, DRIVER_ACTIVE,
 } from '../rides.js';
 import { emitTo } from '../realtime.js';
@@ -61,7 +61,11 @@ const act = (fn) => wrap(async (req, res) => {
 driverRouter.post('/bookings/:id/accept', act((req) => acceptBooking(me(req), req.params.id)));
 driverRouter.post('/bookings/:id/start', act((req) => startPickup(me(req), req.params.id)));
 driverRouter.post('/bookings/:id/complete', act((req) => completeRide(me(req), req.params.id)));
-driverRouter.post('/bookings/:id/cancel', act((req) => cancelBooking({ type: 'driver', id: req.user.driver_id }, req.params.id, String(req.body?.reason || '').slice(0, 200))));
+// The rider drops the ride before pickup: it goes back to the other riders, the customer keeps their booking.
+driverRouter.post('/bookings/:id/cancel', wrap(async (req, res) => {
+  await riderDropRide(me(req), req.params.id, String(req.body?.reason || '').slice(0, 200));
+  res.json({ ok: true });
+}));
 driverRouter.post('/bookings/:id/reject', wrap(async (req, res) => {
   await rejectBooking(me(req), req.params.id);
   res.json({ ok: true });

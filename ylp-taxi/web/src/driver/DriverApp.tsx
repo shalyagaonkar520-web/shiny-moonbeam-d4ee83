@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { api, ApiError, kmBetween, osmDirections, rupees, type Booking, type LatLng } from '../api';
+import { api, ApiError, kmBetween, googleNavUrl, reserveNavTab, startNavigation, rupees, type Booking, type LatLng } from '../api';
 import { getSocket } from '../socket';
 import StaffAuth, { type StaffUser } from '../common/StaffAuth';
 import MapView, { type Pin } from '../common/MapView';
@@ -51,7 +51,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   // ---- realtime ----
   useEffect(() => {
     const s = getSocket();
-    const onNew = (o: Offer) => setSt((cur) => (cur && cur.driver.is_online && !cur.active && !cur.requests.some((r) => r.id === o.id) ? { ...cur, requests: [...cur.requests, o] } : cur));
+    const onNew = (o: Offer) => setSt((cur) => (cur && !dropped.current.has(o.id) && cur.driver.is_online && !cur.active && !cur.requests.some((r) => r.id === o.id) ? { ...cur, requests: [...cur.requests, o] } : cur));
     const onGone = (p: { id: string }) => setSt((cur) => (cur ? { ...cur, requests: cur.requests.filter((r) => r.id !== p.id) } : cur));
     const onUpdate = (b: Booking) => setSt((cur) => {
       if (!cur) return cur;
@@ -150,6 +150,23 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
     finally { setBusy(false); }
   };
 
+  // Rides this rider dropped: never show them again as new requests.
+  const dropped = useRef(new Set<string>());
+  const [cancelling, setCancelling] = useState(false);
+  const dropRide = async (id: string, reason: string) => {
+    setBusy(true); setErr(null);
+    try {
+      await api('/driver/bookings/' + id + '/cancel', { body: { reason } });
+      dropped.current.add(id);
+      setCancelling(false);
+      setSt((c) => (c ? { ...c, active: null, requests: c.requests.filter((r) => r.id !== id) } : c));
+      setErr('Ride cancelled. It has been passed to other riders.');
+      load();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : 'Could not cancel. Try again.');
+      if (e instanceof ApiError && e.status === 409) load();
+    } finally { setBusy(false); }
+  };
   const act = async (path: string, body: object = {}) => {
     setBusy(true); setErr(null);
     try {
@@ -164,7 +181,14 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
     } finally { setBusy(false); }
   };
 
-  const accept = (o: Offer) => { stopAlarm(); return act(`/driver/bookings/${o.id}/accept`); };
+  // Accepting opens Google Maps navigation to the customer's pickup straight away.
+  const accept = async (o: Offer) => {
+    stopAlarm();
+    const tab = reserveNavTab();
+    const b = await act(`/driver/bookings/${o.id}/accept`);
+    if (b) startNavigation(b.pickup, tab); else tab?.close();
+    return b;
+  };
   const reject = async (o: Offer) => {
     stopAlarm();
     setSt((c) => (c ? { ...c, requests: c.requests.filter((r) => r.id !== o.id) } : c));
@@ -215,7 +239,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
         )}
 
         {st.active ? (
-          <ActiveRide b={st.active} me={me} cfg={cfg} busy={busy} act={act} travelled={travelled ?? st.active.travelled_km ?? 0} />
+          <ActiveRide b={st.active} me={me} cfg={cfg} busy={busy} act={act} travelled={travelled ?? st.active.travelled_km ?? 0} cancelling={cancelling} setCancelling={setCancelling} dropRide={dropRide} />
         ) : (
           <>
             {top && (
@@ -287,7 +311,7 @@ function Countdown({ until }: { until: string | null }) {
   return <span className="text-sm font-black tabular-nums bg-ink text-white rounded-full px-2 py-0.5">{Math.floor(s / 60)}:{String(s % 60).padStart(2, '0')}</span>;
 }
 
-function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatLng | null; cfg: { center: LatLng; tileUrl: string } | null; busy: boolean; act: (path: string, body?: object) => Promise<Booking | null>; travelled: number }) {
+function ActiveRide({ b, me, cfg, busy, act, travelled, cancelling, setCancelling, dropRide }: { b: Booking; me: LatLng | null; cfg: { center: LatLng; tileUrl: string } | null; busy: boolean; act: (path: string, body?: object) => Promise<Booking | null>; travelled: number; cancelling: boolean; setCancelling: (v: boolean) => void; dropRide: (id: string, reason: string) => void }) {
   const [otp, setOtp] = useState('');
   const [line, setLine] = useState<[number, number][] | null>(null);
   const toPickup = ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
@@ -343,13 +367,13 @@ function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatL
           <div className="rounded-2xl bg-ylp py-2"><p className="text-[11px] font-bold text-ink/70">FARE</p><p className="font-black">{b.quick ? `₹${Number(b.fare_breakdown.per_km)}/km` : rupees(b.fare)}</p></div>
         </div>}
 
-        {!(b.quick && !toPickup) && <a href={osmDirections(me ?? (toPickup ? b.pickup : b.pickup), target)} target="_blank" rel="noopener noreferrer"
-          className="block text-center rounded-2xl border-2 border-ink py-3 font-black">🧭 NAVIGATE TO {toPickup ? 'PICKUP' : 'DESTINATION'}</a>}
+        {!(b.quick && !toPickup) && <a href={googleNavUrl(target)} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); startNavigation(target); }}
+          className="block text-center rounded-2xl border-2 border-ink py-3 font-black">🧭 GOOGLE MAPS · TO {toPickup ? 'PICKUP' : 'DESTINATION'}</a>}
 
         {b.status === 'DRIVER_ACCEPTED' && <Button kind="dark" disabled={busy} onClick={() => act(`/driver/bookings/${b.id}/start`)}>START TO PICKUP</Button>}
 
         {b.status === 'DRIVER_ARRIVING' && (
-          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); act(`/driver/bookings/${b.id}/verify-otp`, { otp }).then((r) => r && setOtp('')); }}>
+          <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); const tab = b.quick ? null : reserveNavTab(); act(`/driver/bookings/${b.id}/verify-otp`, { otp }).then((r) => { if (r) { setOtp(''); if (!r.quick) startNavigation(r.drop, tab); else tab?.close(); } else tab?.close(); }); }}>
             <label className="block text-sm font-bold" htmlFor="otp">At the pickup? Ask the customer for the 4-digit code:</label>
             <input id="otp" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code"
               placeholder="• • • •" className="w-full text-center text-3xl font-black tracking-[0.5em] rounded-2xl border-2 border-gray-200 py-3 outline-none focus:border-ink" />
@@ -367,8 +391,21 @@ function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatL
         {b.status === 'RIDE_IN_PROGRESS' && <Button kind="danger" disabled={busy} onClick={() => { if (window.confirm('Complete this ride?')) act(`/driver/bookings/${b.id}/complete`); }}>COMPLETE RIDE</Button>}
 
         {toPickup && (
-          <button className="w-full text-sm text-red-700 py-1 cursor-pointer" disabled={busy}
-            onClick={() => { const r = window.prompt('Reason for cancelling?', 'Customer not reachable'); if (r !== null) act(`/driver/bookings/${b.id}/cancel`, { reason: r }); }}>Cancel ride</button>
+          <button className="w-full rounded-2xl border-2 border-red-600 text-red-700 py-3 font-black cursor-pointer active:scale-[0.98]" disabled={busy}
+            onClick={() => setCancelling(true)}>CANCEL RIDE</button>
+        )}
+        {toPickup && cancelling && (
+          <div className="fixed inset-0 z-[1200] bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Cancel this ride">
+            <div className="w-full max-w-md bg-white rounded-3xl p-5 space-y-2">
+              <h2 className="text-xl font-black">Cancel this ride?</h2>
+              <p className="text-sm text-gray-500">The customer keeps their booking. It goes to the other riders straight away.</p>
+              {['Customer not reachable', 'Customer asked me to cancel', 'Scooter problem', 'Pickup is too far', 'Personal emergency'].map((r) => (
+                <button key={r} disabled={busy} onClick={() => dropRide(b.id, r)}
+                  className="w-full text-left rounded-2xl border-2 border-gray-200 px-4 py-3 font-bold cursor-pointer active:bg-gray-50">{r}</button>
+              ))}
+              <button disabled={busy} onClick={() => setCancelling(false)} className="w-full rounded-2xl bg-ink text-white py-3 font-black cursor-pointer">KEEP THE RIDE</button>
+            </div>
+          </div>
         )}
       </Card>
     </div>
