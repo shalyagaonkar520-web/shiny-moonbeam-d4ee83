@@ -12,10 +12,18 @@ android {
         applicationId "com.minto.food"
         minSdk 24
         targetSdk 36
-        versionCode 1212
-        versionName "12.1.2"
+        versionCode 1213
+        versionName "12.2.0"
+        // YLP TAXI site, e.g. taxiUrl=https://taxi.momsmagic.shop in gradle.properties. Empty: taxi features off.
+        def taxiUrl = (project.findProperty('taxiUrl') ?: '').toString().trim()
+        if (taxiUrl && !taxiUrl.startsWith('https://')) throw new GradleException("taxiUrl must start with https://")
+        buildConfigField "String", "TAXI_URL", "\"${taxiUrl}\""
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        buildConfig true
     }
 
     // Signing secrets live in android-webview/keystore.properties (git-ignored),
@@ -70,6 +78,8 @@ dependencies {
     implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
 
     // Firebase BoM: push only (no analytics, so no advertising ID)
+    // Fused GPS for YLP TAXI ride tracking
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
     implementation platform('com.google.firebase:firebase-bom:32.8.0')
     implementation 'com.google.firebase:firebase-messaging'
 }

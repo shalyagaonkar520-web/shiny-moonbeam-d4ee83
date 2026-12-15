@@ -566,3 +566,32 @@ test('distance after a GPS gap uses the road distance only when it is believable
   assert.equal(gapStepKm(1.0, 120, 3.5), 1.0, 'a detour over 3× the straight line is not believed');
   assert.equal(gapStepKm(1.0, 120, 0), 1.0);
 });
+
+test('readings queued offline by the app count in order; an older reading never counts', async () => {
+  const { c: driver } = await staff('driver@test.local', 'Driver2024x');
+  await driver.post('/api/driver/online', { online: true });
+  await driver.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 6 });
+  const cust = await newCustomer('Queue', '9000000019');
+  const bk = (await cust.post('/api/customer/bookings', { pickup: PICK, drop: DROP })).body.booking;
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  await driver.post(`/api/driver/bookings/${bk.id}/start`);
+  assert.equal((await driver.post(`/api/driver/bookings/${bk.id}/verify-otp`, { otp: bk.otp })).status, 200);
+
+  // The pickup was verified 2 minutes ago; then the network was down for 50 s and readings 10 s apart arrive together.
+  await query("UPDATE bookings SET track_at = now() - interval '2 minutes' WHERE id = $1", [bk.id]);
+  const t0 = Date.now() - 60_000;
+  let res;
+  for (let i = 0; i <= 5; i++) {
+    res = (await driver.post('/api/driver/location', { lat: PICK.lat + 0.001 * i, lng: PICK.lng, accuracy: 6, age: Date.now() - (t0 + i * 10_000) })).body;
+  }
+  assert.ok(Math.abs(res.travelled_km - 5 * 0.1106) < 0.02, `travelled ${res.travelled_km}`);
+  // A late reading from before the last counted one (sent twice by a retry, say) adds nothing.
+  const late = (await driver.post('/api/driver/location', { lat: PICK.lat + 0.02, lng: PICK.lng, accuracy: 6, age: Date.now() - (t0 + 5_000) })).body;
+  assert.equal(late.travelled_km, res.travelled_km);
+  // A fresh reading with no age counts as now.
+  const ok = await driver.post('/api/driver/location', { lat: PICK.lat + 0.006, lng: PICK.lng, accuracy: 6 });
+  assert.equal(ok.status, 200);
+  assert.ok(Math.abs(ok.body.travelled_km - 6 * 0.1106) < 0.02);
+  await driver.post(`/api/driver/bookings/${bk.id}/cancel`, { reason: 'test' });
+  driver.close(); cust.close();
+});

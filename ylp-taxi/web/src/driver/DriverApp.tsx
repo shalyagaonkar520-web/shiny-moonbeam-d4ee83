@@ -15,6 +15,14 @@ type State = {
   history: { code: string; status: string; pickup_address: string; drop_address: string; distance_km: number; fare: number; final_fare: number | null; completed_at: string | null; created_at: string }[];
 };
 
+/** Present when this page runs inside the Minto Android app: it tracks the ride with the phone's GPS
+ *  even with the screen off or another app open, and sends readings it took while offline later. */
+type NativeRider = { startRideTracking: (rideId: string) => void; stopRideTracking: () => void; isTracking: () => boolean };
+const nativeRider = (): NativeRider | null => {
+  const n = (window as unknown as { MintoRider?: NativeRider }).MintoRider;
+  return n && typeof n.startRideTracking === 'function' ? n : null;
+};
+
 export default function DriverApp() {
   return (
     <StaffAuth role="driver" title="Driver login">
@@ -54,8 +62,10 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
       return { ...cur, active: b };
     });
     const onConnect = () => load(); // catch up on anything missed while disconnected
+    const onLoc = (p: { travelled_km?: number }) => { if (typeof p.travelled_km === 'number') setTravelled(p.travelled_km); };
+    s.on('driver:location', onLoc);
     s.on('ride:new', onNew); s.on('ride:gone', onGone); s.on('booking:update', onUpdate); s.on('connect', onConnect);
-    return () => { s.off('ride:new', onNew); s.off('ride:gone', onGone); s.off('booking:update', onUpdate); s.off('connect', onConnect); };
+    return () => { s.off('driver:location', onLoc); s.off('ride:new', onNew); s.off('ride:gone', onGone); s.off('booking:update', onUpdate); s.off('connect', onConnect); };
   }, [load]);
 
   // Drop requests that have timed out.
@@ -69,6 +79,15 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   const online = !!st?.driver.is_online;
   const lastSent = useRef<{ p: LatLng; t: number } | null>(null);
   const [travelled, setTravelled] = useState<number | null>(null);
+  const rideActive = useRef(false);
+  rideActive.current = !!st?.active;
+  // Hand the ride to the Android app's background tracker while a ride is on, and stop it after.
+  const activeId = st?.active?.id ?? null;
+  useEffect(() => {
+    const n = nativeRider();
+    if (!n) return;
+    try { if (activeId) n.startRideTracking(String(activeId)); else n.stopRideTracking(); } catch { /* old app build */ }
+  }, [activeId]);
   useEffect(() => {
     if (!online && !st?.active) return;
     if (!navigator.geolocation) { setGeoErr('This phone has no location. Live tracking will not work.'); return; }
@@ -77,6 +96,9 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
         const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
         setMe({ ...p, acc: pos.coords.accuracy });
         setGeoErr(null);
+        // Inside the Android app the phone's own service sends ride readings (it keeps going in the background).
+        const n = nativeRider();
+        if (n && rideActive.current && n.isTracking()) return;
         const l = lastSent.current;
         if (!l || Date.now() - l.t > 5000 || kmBetween(l.p, p) > 0.02) {
           lastSent.current = { p, t: Date.now() };

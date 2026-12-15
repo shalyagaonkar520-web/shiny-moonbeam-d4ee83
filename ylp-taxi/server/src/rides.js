@@ -363,7 +363,7 @@ export async function expireStale() {
 
 // ---- live location --------------------------------------------------------------------
 const ETA_KMH = 25;
-export async function recordDriverLocation(driver, lat, lng, accuracyM = null) {
+export async function recordDriverLocation(driver, lat, lng, accuracyM = null, fixAtMs = null) {
   await query('UPDATE drivers SET last_lat = $2, last_lng = $3, last_seen_at = now(), updated_at = now() WHERE id = $1', [driver.id, lat, lng]);
   const { rows } = await query(
     `SELECT id, customer_id, status, pickup_lat, pickup_lng, drop_lat, drop_lng, arrived_at FROM bookings
@@ -373,7 +373,7 @@ export async function recordDriverLocation(driver, lat, lng, accuracyM = null) {
   if (b) {
     let counted = false;
     let travelled = null;
-    if (b.status === 'RIDE_IN_PROGRESS') ({ counted, travelled } = await countDistance(b.id, lat, lng, accuracyM));
+    if (b.status === 'RIDE_IN_PROGRESS') ({ counted, travelled } = await countDistance(b.id, lat, lng, accuracyM, fixAtMs));
     await query('INSERT INTO ride_locations (booking_id, driver_id, lat, lng, accuracy_m, counted) VALUES ($1,$2,$3,$4,$5,$6)', [b.id, driver.id, lat, lng, accuracyM, counted]);
     if (travelled != null) b.travelled_km = travelled;
     const toPickup = ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
@@ -411,17 +411,26 @@ export function gapStepKm(straightKm, sec, roadKm) {
   return roadKm;
 }
 
-async function countDistance(bookingId, lat, lng, accuracyM) {
+// fixAtMs: when the phone took the reading. The Android app queues readings while the network is down and
+// sends them later in order, so timing must use when the reading was taken, never the arrival time. The app sends
+// each reading's age (from the phone's monotonic clock), so a wrong phone clock cannot shift it.
+async function countDistance(bookingId, lat, lng, accuracyM, fixAtMs = null) {
   const { rows: [t] } = await query('SELECT track_lat, track_lng, track_at, travelled_km FROM bookings WHERE id = $1', [bookingId]);
   const travelled = Number(t?.travelled_km || 0);
   if (accuracyM != null && accuracyM > config.gpsMaxAccuracyM) return { counted: false, travelled };
+  const lastAt = t?.track_at ? new Date(t.track_at).getTime() : 0;
+  const now = Date.now();
+  // Trust the phone's time only within sane bounds: not in the future, not before the last counted point, at most 6 h old.
+  const fixAt = fixAtMs && fixAtMs <= now + 5000 && fixAtMs > now - 6 * 3600_000 ? Math.min(fixAtMs, now) : now;
+  if (lastAt && fixAt < lastAt) return { counted: false, travelled }; // older than what we already counted
+  const at = new Date(Math.max(fixAt, lastAt));
   if (t?.track_lat == null) {
-    await query('UPDATE bookings SET track_lat = $2, track_lng = $3, track_at = now() WHERE id = $1', [bookingId, lat, lng]);
+    await query('UPDATE bookings SET track_lat = $2, track_lng = $3, track_at = $4 WHERE id = $1', [bookingId, lat, lng, at]);
     return { counted: false, travelled };
   }
   const m = haversineKm({ lat: t.track_lat, lng: t.track_lng }, { lat, lng }) * 1000;
   if (m < config.gpsMinStepM) return { counted: false, travelled };
-  const sec = Math.max(1, (Date.now() - new Date(t.track_at)) / 1000);
+  const sec = Math.max(1, (at.getTime() - lastAt) / 1000);
   if (sec < 30 && (m / sec) * 3.6 > config.gpsMaxKmh) return { counted: false, travelled };
   // After a long gap (screen off, no signal in the forest or ghats) a straight line is shorter than the road:
   // use the road distance between the two points when the routing service knows it.
@@ -434,8 +443,8 @@ async function countDistance(bookingId, lat, lng, accuracyM) {
   }
   // Only count from the point we measured from (two updates arriving together must not both add the same step).
   const { rows: [u] } = await query(
-    `UPDATE bookings SET travelled_km = travelled_km + $2, track_lat = $3, track_lng = $4, track_at = now()
-      WHERE id = $1 AND status = 'RIDE_IN_PROGRESS' AND track_lat = $5 AND track_lng = $6 RETURNING travelled_km`, [bookingId, stepKm, lat, lng, t.track_lat, t.track_lng]);
+    `UPDATE bookings SET travelled_km = travelled_km + $2, track_lat = $3, track_lng = $4, track_at = $7
+      WHERE id = $1 AND status = 'RIDE_IN_PROGRESS' AND track_lat = $5 AND track_lng = $6 RETURNING travelled_km`, [bookingId, stepKm, lat, lng, t.track_lat, t.track_lng, at]);
   return { counted: !!u, travelled: u ? Number(u.travelled_km) : travelled };
 }
 

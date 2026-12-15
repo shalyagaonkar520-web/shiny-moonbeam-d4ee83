@@ -42,6 +42,7 @@ function ComingSoon({ onOpen }: { onOpen: () => void }) {
           <p className="mt-2 text-lg font-semibold text-ink/80">YLP TAXI scooter rides in Yellapur are starting soon.</p>
         </div>
       </div>
+      <a href="/driver" className="block pb-6 text-center text-sm font-bold text-ink/70 underline">Rider login</a>
       {form && (
         <div className="fixed inset-0 z-[1100] bg-black/50 flex items-end sm:items-center justify-center p-3" role="dialog" aria-modal="true" aria-label="Login with ID and password">
           <form onSubmit={login} className="w-full max-w-md bg-white rounded-3xl p-5 space-y-3">

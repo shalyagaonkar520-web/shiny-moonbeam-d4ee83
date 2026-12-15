@@ -5,6 +5,9 @@
 }
 # The page calls these by name through window.AndroidBridge
 -keep class com.minto.food.MainActivity$AndroidBridge { *; }
+# YLP TAXI rider page calls these through window.MintoRider
+-keep class com.minto.food.MainActivity$RiderBridge { *; }
+-keep class com.minto.food.RideTrackingService { *; }
 
 # FCM service is referenced from the manifest (AAPT keeps it); keep it explicit.
 -keep class com.minto.food.OrderMessagingService { *; }

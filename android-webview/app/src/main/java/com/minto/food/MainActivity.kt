@@ -74,6 +74,10 @@ class MainActivity : AppCompatActivity() {
 
     /** True while the main WebView shows an app page; read by the bridge on its own thread. */
     @Volatile private var bridgeAllowed = false
+    /** True while the main WebView shows a YLP TAXI page; read by the MintoRider bridge. */
+    @Volatile private var riderAllowed = false
+    /** The ride waiting for location permission before its tracker can start. */
+    private var pendingRideId: String? = null
 
     /** The app page that failed to load (Retry reloads it); null when none or not an app page. */
     private var failedUrl: String? = null
@@ -83,6 +87,20 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val LOCATION_PERMISSION_CODE = 1001
         private const val NOTIFICATION_PERMISSION_CODE = 1002
+        private const val RIDE_PERMISSION_CODE = 1003
+        private const val PREFS = "minto_rider"
+        private const val PREF_BATTERY_ASKED = "battery_asked"
+        /** Extra on the ride notification: a path on the YLP TAXI site to open ("/driver"). */
+        const val EXTRA_TAXI_PATH = "taxi_path"
+        /** YLP TAXI site (build setting taxiUrl in gradle.properties); empty = taxi features off. */
+        private val TAXI_BASE = BuildConfig.TAXI_URL.trimEnd('/')
+        private val TAXI_HOST: String? = TAXI_BASE.takeIf { it.isNotEmpty() }?.let { Uri.parse(it).host?.lowercase() }
+
+        private fun isTaxiUrl(url: String?): Boolean {
+            val host = TAXI_HOST ?: return false
+            val uri = url?.let { Uri.parse(it) } ?: return false
+            return uri.scheme == "https" && uri.host?.lowercase() == host
+        }
         private const val START_URL = "https://momsmagic.shop/"
         private const val OFFLINE_URL = "file:///android_asset/offline.html"
         private const val RETRY_URL = "minto://retry"
@@ -156,7 +174,7 @@ class MainActivity : AppCompatActivity() {
         // Load the order a tapped notification points at, else the page shown before the
         // system recreated the activity, else the entry point.
         val notificationUrl = urlFromIntent(intent)
-        val savedUrl = savedInstanceState?.getString(STATE_URL)?.takeIf { isAppUrl(it) }
+        val savedUrl = savedInstanceState?.getString(STATE_URL)?.takeIf { isAppUrl(it) || isTaxiUrl(it) }
         webView.loadUrl(notificationUrl ?: savedUrl ?: START_URL)
     }
 
@@ -164,7 +182,7 @@ class MainActivity : AppCompatActivity() {
     // the Binder limit and crash with TransactionTooLargeException on Android 7+.
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        webView.url?.takeIf { isAppUrl(it) }?.let { outState.putString(STATE_URL, it) }
+        webView.url?.takeIf { isAppUrl(it) || isTaxiUrl(it) }?.let { outState.putString(STATE_URL, it) }
     }
 
     override fun onDestroy() {
@@ -209,6 +227,8 @@ class MainActivity : AppCompatActivity() {
 
         // JavaScript interface bridge (each method checks bridgeAllowed)
         view.addJavascriptInterface(AndroidBridge(), "AndroidBridge")
+        // YLP TAXI rider tracking (each method checks riderAllowed: YLP TAXI pages only)
+        view.addJavascriptInterface(RiderBridge(), "MintoRider")
 
         view.webChromeClient = object : WebChromeClient() {
             // Handle geolocation permission requests from WebView (app pages only)
@@ -216,7 +236,7 @@ class MainActivity : AppCompatActivity() {
                 origin: String?,
                 callback: GeolocationPermissions.Callback?
             ) {
-                if (!isAppUrl(origin)) {
+                if (!isAppUrl(origin) && !isTaxiUrl(origin)) {
                     callback?.invoke(origin, false, false)
                     return
                 }
@@ -281,10 +301,12 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                 bridgeAllowed = isAppUrl(url)
+                riderAllowed = isTaxiUrl(url)
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                 bridgeAllowed = isAppUrl(url)
+                riderAllowed = isTaxiUrl(url)
             }
 
             override fun onPageFinished(view: WebView, url: String?) {
@@ -333,9 +355,11 @@ class MainActivity : AppCompatActivity() {
         if (uri.scheme != "https") return false
         val host = uri.host?.lowercase()
         if (host in APP_HOSTS || isRazorpayHost(host)) return true
+        if (TAXI_HOST != null && host == TAXI_HOST) return true
         // Mid-payment: the page shown is Razorpay or a bank page, so keep its redirect chain.
         val current = view.url?.let { Uri.parse(it) } ?: return false
-        return current.scheme == "https" && current.host?.lowercase() !in APP_HOSTS
+        val currentHost = current.host?.lowercase()
+        return current.scheme == "https" && currentHost !in APP_HOSTS && currentHost != TAXI_HOST
     }
 
     /** A window.open from an app page (Razorpay bank / 3DS / wallet window) shown over the app. */
@@ -436,6 +460,9 @@ class MainActivity : AppCompatActivity() {
 
     /** Only site-relative paths ("/track/123") are accepted, never another host. */
     private fun urlFromIntent(intent: Intent?): String? {
+        // The rider's "ride in progress" notification: a path on the YLP TAXI site.
+        val taxiPath = try { intent?.getStringExtra(EXTRA_TAXI_PATH) } catch (e: Exception) { null }
+        if (taxiPath != null && TAXI_HOST != null && taxiPath.startsWith("/") && !taxiPath.startsWith("//")) return TAXI_BASE + taxiPath
         val path = try {
             intent?.getStringExtra(OrderMessagingService.EXTRA_URL)
         } catch (e: Exception) {
@@ -548,6 +575,15 @@ class MainActivity : AppCompatActivity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == RIDE_PERMISSION_CODE) {
+            val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            val ride = pendingRideId
+            pendingRideId = null
+            resolveGeo(fine)
+            if (ride != null && fine) startRideTracker(ride)
+            else if (ride != null) Toast.makeText(this, "Allow precise location so the ride's km can be measured.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (requestCode == LOCATION_PERMISSION_CODE) {
             val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
             resolveGeo(granted)
@@ -604,6 +640,79 @@ class MainActivity : AppCompatActivity() {
      * JavaScript bridge - called by the web app. Serves only momsmagic.shop pages:
      * every method is a no-op while the main WebView shows any other page.
      */
+    // ---- YLP TAXI rider tracking ----
+
+    /** Called by the rider page when a ride becomes active (and again on reload; repeats are harmless). */
+    private fun beginRideTracking(rideId: String) {
+        val fine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val notifOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (fine && notifOk) { startRideTracker(rideId); return }
+        if (pendingRideId != null) { pendingRideId = rideId; return } // dialog or system prompt already up
+        pendingRideId = rideId
+        // Prominent disclosure (Google Play policy) before asking, shown to riders only.
+        AlertDialog.Builder(this)
+            .setTitle("Ride tracking")
+            .setMessage("While you have an active YLP TAXI ride, Minto uses your precise location, even when the app is closed or the screen is off, to measure the km travelled for the fare and to show the customer where you are. Tracking stops when the ride ends. A notification shows while it is on.")
+            .setPositiveButton("Continue") { _, _ ->
+                val perms = mutableListOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) perms += Manifest.permission.POST_NOTIFICATIONS
+                ActivityCompat.requestPermissions(this, perms.toTypedArray(), RIDE_PERMISSION_CODE)
+            }
+            .setNegativeButton("Not now") { _, _ ->
+                pendingRideId = null
+                Toast.makeText(this, "Without location the ride's km can't be measured.", Toast.LENGTH_LONG).show()
+            }
+            .setCancelable(false)
+            .show()
+    }
+
+    private fun startRideTracker(rideId: String) {
+        RideTrackingService.start(this, rideId)
+        askBatteryOnce()
+    }
+
+    /**
+     * Phones from Xiaomi, Vivo, Oppo, Realme and others stop background apps to save battery, which would cut
+     * the ride's GPS. Once per install, offer to open the app's settings so the rider can set battery to
+     * "No restrictions" / "Unrestricted".
+     */
+    private fun askBatteryOnce() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(PREF_BATTERY_ASKED, false)) return
+        val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        prefs.edit().putBoolean(PREF_BATTERY_ASKED, true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Keep rides accurate")
+            .setMessage("Some phones stop apps in the background to save battery, which can miss km. In the next screen open Battery and choose \"Unrestricted\" (or \"No restrictions\") for Minto.")
+            .setPositiveButton("Open settings") { _, _ ->
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (e: Exception) { /* no settings screen */ }
+            }
+            .setNegativeButton("Later", null)
+            .show()
+    }
+
+    inner class RiderBridge {
+        @JavascriptInterface
+        fun startRideTracking(rideId: String) {
+            if (!riderAllowed) return
+            val id = rideId.take(64)
+            runOnUiThread { beginRideTracking(id) }
+        }
+
+        @JavascriptInterface
+        fun stopRideTracking() {
+            if (!riderAllowed) return
+            runOnUiThread { RideTrackingService.stop(this@MainActivity) }
+        }
+
+        @JavascriptInterface
+        fun isTracking(): Boolean = riderAllowed && RideTrackingService.running
+    }
+
     inner class AndroidBridge {
         /** FCM token for this install, stored on each order so its status updates reach this phone. */
         @JavascriptInterface

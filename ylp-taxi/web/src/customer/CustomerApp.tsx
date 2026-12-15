@@ -222,7 +222,7 @@ export default function CustomerApp() {
       {/* Top bar */}
       <div className="absolute top-0 left-0 right-0 z-[500] p-3 pointer-events-none">
         <div className="flex items-center justify-between">
-          <div className="pointer-events-auto bg-white rounded-[22px] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,.16)]"><Logo size="lg" /></div>
+          <div className="pointer-events-auto bg-white rounded-[22px] px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,.16)]"><Logo size="lg" />{!booking && <a href="/driver" className="block mt-0.5 text-[11px] font-bold text-gray-500 underline">Rider login</a>}</div>
           {!booking && (
             <button onClick={() => { setQuick((v) => !v); setErr(null); setFit((f) => f + 1); }}
               className="pointer-events-auto mr-[60px] whitespace-nowrap rounded-full bg-ink text-white px-3 py-2.5 text-xs sm:text-sm font-black shadow-lg cursor-pointer active:scale-95">
