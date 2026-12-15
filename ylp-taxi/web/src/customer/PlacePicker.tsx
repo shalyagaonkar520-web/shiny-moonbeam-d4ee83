@@ -11,6 +11,8 @@ type Props = {
   tileUrl?: string;
   onPick: (p: Place) => void;
   onClose: () => void;
+  /** Pickup only: use the phone's GPS. */
+  onDetect?: () => void;
 };
 
 // Loaded once per page: the nearest of every saved place around Yellapur.
@@ -30,13 +32,13 @@ const KIND_ICON: [RegExp, string][] = [
 ];
 const kindIcon = (k?: string) => KIND_ICON.find(([r]) => r.test(k || ''))?.[1] || '📍';
 
-export default function PlacePicker({ mode, center, near = center, tileUrl, onPick, onClose }: Props) {
+export default function PlacePicker({ mode, center, near = center, tileUrl, onPick, onClose, onDetect }: Props) {
   const [q, setQ] = useState('');
   const [local, setLocal] = useState<Place[]>([]);
   const [localWarn, setLocalWarn] = useState<string | undefined>();
   const [loadingLocal, setLoadingLocal] = useState(true);
-  const [total, setTotal] = useState<number | null>(null);
-  const [radiusKm, setRadiusKm] = useState<number | null>(null);
+  const [, setTotal] = useState<number | null>(null);
+  const [, setRadiusKm] = useState<number | null>(null);
   const [customName, setCustomName] = useState('');
   const [remote, setRemote] = useState<Place[]>([]);
   const [searching, setSearching] = useState(false);
@@ -84,7 +86,16 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
     return () => clearTimeout(t);
   }, [onMap, mapPoint]);
 
-  const title = mode === 'drop' ? 'Where to?' : 'Pickup point';
+  const title = mode === 'drop' ? 'Where do you want to go? · ಎಲ್ಲಿಗೆ ಹೋಗಬೇಕು?' : 'Pickup location · ಪಿಕಪ್ ಸ್ಥಳ';
+  // Enter: take the best match; if nothing matches, put the typed name on the map to confirm the spot.
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const term = q.trim();
+    if (term.length < 2) return;
+    if (results.length && !searching) { onPick(results[0]); return; }
+    if (searching) return;
+    setCustomName(term); setOnMap(true);
+  };
 
   return (
     <div className="fixed inset-0 z-[1000] bg-white flex flex-col" role="dialog" aria-modal="true" aria-label={title}>
@@ -93,8 +104,10 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
         <div className="flex-1">
           <p className="text-xs font-bold text-gray-500">{title}</p>
           {!onMap && (
-            <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search village, street, shop, school, hospital…"
-              className="w-full text-base font-semibold outline-none py-1" aria-label="Search places" />
+            <form onSubmit={submit}>
+              <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} enterKeyHint="go" placeholder="Type a place · ಸ್ಥಳದ ಹೆಸರು ಟೈಪ್ ಮಾಡಿ"
+                className="w-full text-lg font-semibold outline-none py-1" aria-label="Search places" />
+            </form>
           )}
           {onMap && <p className="font-semibold">Move the map to the exact spot</p>}
         </div>
@@ -102,18 +115,26 @@ export default function PlacePicker({ mode, center, near = center, tileUrl, onPi
 
       {!onMap ? (
         <div className="flex-1 overflow-y-auto">
+          {onDetect && (
+            <button onClick={onDetect} className="w-full flex items-center gap-3 px-4 py-4 border-b border-gray-100 hover:bg-gray-50 text-left cursor-pointer">
+              <span className="w-10 h-10 rounded-full bg-blue-600 text-white grid place-items-center" aria-hidden>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.2" fill="currentColor" /><path d="M12 1.5v3.2M12 19.3v3.2M1.5 12h3.2M19.3 12h3.2" /></svg>
+              </span>
+              <span><span className="block font-bold text-blue-700">Detect my current location</span><span className="text-sm text-gray-500">ನನ್ನ ಈಗಿನ ಸ್ಥಳ ಬಳಸಿ</span></span>
+            </button>
+          )}
           <button onClick={() => setOnMap(true)} className="w-full flex items-center gap-3 px-4 py-4 border-b border-gray-100 hover:bg-gray-50 text-left cursor-pointer">
             <span className="w-10 h-10 rounded-full bg-ylp grid place-items-center text-lg">🗺️</span>
-            <span><span className="block font-bold">Choose on map</span><span className="text-sm text-gray-500">Pick any point, even if it has no name</span></span>
+            <span><span className="block font-bold">Choose on map · ನಕ್ಷೆಯಲ್ಲಿ ಆರಿಸಿ</span><span className="text-sm text-gray-500">Pick any point, even if it has no name</span></span>
           </button>
           {q.trim().length >= 2 && (
             <button onClick={() => { setCustomName(q.trim()); setOnMap(true); }} className="w-full flex items-center gap-3 px-4 py-3 border-b border-gray-100 hover:bg-gray-50 text-left cursor-pointer">
               <span className="w-10 h-10 rounded-full bg-gray-900 text-white grid place-items-center text-lg" aria-hidden>➕</span>
-              <span><span className="block font-bold">Add “{q.trim()}” yourself</span><span className="text-sm text-gray-500">Not in the list? Put the pin on the map and book</span></span>
+              <span><span className="block font-bold">Add “{q.trim()}” yourself</span><span className="text-sm text-gray-500">Not in the list? Press Enter, put the pin on the map and book</span></span>
             </button>
           )}
           <p className="px-4 pt-3 pb-1 text-xs font-bold text-gray-400 uppercase tracking-wider">
-            {loadingLocal ? 'Loading places…' : total ? `${total.toLocaleString('en-IN')} places within ${radiusKm ?? ''} km of Yellapur · nearest first` : `${local.length} places in Yellapur`}
+            {loadingLocal ? 'Loading places…' : `${mode === 'drop' ? 'Places near your pickup' : 'Places near you'} · nearest first`}
             {searching ? ' · searching…' : ''}
           </p>
           {localWarn && <p className="px-4 text-sm text-amber-700">{localWarn}</p>}

@@ -90,16 +90,17 @@ try {
   // 1. Customer opens YLP TAXI
   const c = customer.page;
   await c.goto(base + '/');
-  await c.getByRole('button', { name: 'Detect My Location' }).waitFor();
+  await c.getByText('Add your pickup location').waitFor();
   step(1, 'Customer opens YLP TAXI');
 
   // 2. Detect location
-  await c.getByRole('button', { name: 'Detect My Location' }).click();
-  await waitText(c, (t) => !t.includes('Detect location or choose pickup') && !t.includes('Finding your address'));
+  await c.getByText('Add your pickup location').click();
+  await c.getByRole('button', { name: /Detect my current location/ }).click();
+  await waitText(c, (t) => !t.includes('Add your pickup location') && !t.includes('Finding your'));
   step(2, 'Customer detects location (pickup filled in)');
 
   // 3. Destination: open "Where to?", choose on map, move the map, confirm
-  await c.getByText('Where to?').click();
+  await c.getByText('Add your destination').click();
   await c.getByRole('button', { name: /Choose on map/ }).click();
   const map = c.locator('.leaflet-container').last();
   const box = await map.boundingBox();
@@ -108,16 +109,17 @@ try {
   await c.mouse.move(box.x + box.width / 2 - 160, box.y + box.height / 2 - 140, { steps: 12 });
   await c.mouse.up();
   await c.getByRole('button', { name: 'CONFIRM THIS POINT' }).click({ timeout: 15000 });
-  await c.getByText('FARE', { exact: true }).waitFor();
+  await c.getByText('APPROX', { exact: true }).waitFor();
+  await waitText(c, (t) => /≈ [0-9.]+ km/.test(t));
   await shot(c, '01-customer-quote');
   step(3, 'Customer selects a destination (route, distance, time and fare shown)');
 
   // 4. Book
-  await c.getByRole('button', { name: 'BOOK YOUR RIDE' }).click();
+  await c.getByRole('button', { name: /BOOK SCOOTER/ }).click();
   await c.getByLabel('Your name').fill('Ravi Kumar');
   await c.getByLabel('Mobile number').fill('9876543210');
   await c.getByRole('button', { name: 'CONTINUE' }).click();
-  await c.getByText('Looking for your YLP TAXI driver').waitFor();
+  await c.getByText('Finding a scooter rider near you').waitFor();
   const code = (await c.getByText(/^Booking #YLP\d+/).first().textContent()).match(/YLP\d+/)[0];
   const otp = (await c.locator('[aria-label^="Pickup code"]').textContent()).trim();
   await shot(c, '02-customer-waiting');
@@ -131,7 +133,7 @@ try {
 
   // 6. Telegram (test mode: message recorded, not sent)
   const tg = (await query("SELECT message FROM notifications WHERE message LIKE $1", [`%#${code}%`])).rows;
-  if (!tg.some((r) => r.message.startsWith('🚕 NEW YLP TAXI BOOKING'))) throw new Error('no Telegram booking message');
+  if (!tg.some((r) => r.message.startsWith('🛵 NEW YLP TAXI BOOKING'))) throw new Error('no Telegram booking message');
   step(6, 'Telegram notification produced (TEST MODE: logged, no bot token set)');
 
   // 7. Accept
@@ -140,20 +142,20 @@ try {
   step(7, 'Driver accepts the ride');
 
   // 8. Customer sees accepted
-  await c.getByText('YOUR RIDER HAS ACCEPTED!').waitFor({ timeout: 8000 });
+  await c.getByText('YOUR RIDER IS COMING').waitFor({ timeout: 8000 });
   await c.getByText('Driver', { exact: true }).first().waitFor();
-  step(8, 'Customer sees "YOUR RIDER HAS ACCEPTED!" with driver details');
+  step(8, 'Customer sees "YOUR RIDER IS COMING" with rider details, call / SMS / WhatsApp');
 
   // 9. Tracking
   await d.getByRole('button', { name: 'START TO PICKUP' }).click();
   await driver.ctx.setGeolocation({ latitude: 14.9630, longitude: 74.7060 });
-  await waitText(c, (t) => /DRIVER DISTANCE\s*[\d.]+ km/.test(t), 15000);
+  await waitText(c, (t) => /RIDER IS\s*[\d.]+ km/.test(t), 15000);
   await shot(c, '04-customer-tracking');
   step(9, 'Customer tracks the driver live (distance + ETA update)');
 
   // 10. Driver reaches pickup
   await driver.ctx.setGeolocation(PICK);
-  await c.getByText('DRIVER HAS ARRIVED').waitFor({ timeout: 15000 });
+  await c.getByText('YOUR RIDER HAS ARRIVED', { exact: true }).waitFor({ timeout: 15000 });
   step(10, 'Driver reaches the customer (customer told the driver has arrived)');
 
   // 11, 12. OTP

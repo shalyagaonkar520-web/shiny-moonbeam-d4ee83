@@ -4,6 +4,7 @@ import { getSocket } from '../socket';
 import StaffAuth, { type StaffUser } from '../common/StaffAuth';
 import MapView, { type Pin } from '../common/MapView';
 import { Button, Card, ErrorText, Logo, StatusBadge } from '../common/ui';
+import { Contact, Meter } from '../common/ride';
 import { askNotificationPermission, startAlarm, stopAlarm, systemNotify, unlockAudio } from './alert';
 
 type Offer = Pick<Booking, 'id' | 'code' | 'status' | 'pickup' | 'drop' | 'distance_km' | 'duration_min' | 'fare' | 'expires_at'>;
@@ -94,7 +95,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
   const pending = st && st.driver.is_online && !st.active ? st.requests : [];
   const top = pending[0];
   useEffect(() => {
-    if (top) { startAlarm(); systemNotify('🚕 New YLP TAXI ride', `${top.pickup.address} → ${top.drop.address} · ${rupees(top.fare)}`); }
+    if (top) { startAlarm(); systemNotify('🛵 New YLP TAXI ride', `${top.pickup.address} → ${top.drop.address} · ${rupees(top.fare)}`); }
     else stopAlarm();
     return () => stopAlarm();
   }, [top?.id]);
@@ -152,7 +153,6 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
             <span className={online ? 'pr-8' : 'pl-8'}>{online ? 'ONLINE' : 'OFFLINE'}</span>
           </button>
         </div>
-        {cfg?.testMode && <p className="mt-2 text-[10px] font-black text-red-300">TEST MODE: not for paid passenger trips</p>}
       </header>
 
       <main className="p-3 space-y-3 max-w-xl mx-auto">
@@ -289,9 +289,9 @@ function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatL
       <Card className="p-4 space-y-3">
         <div className="flex items-center justify-between"><b>#{b.code}</b><StatusBadge s={b.status} /></div>
         {b.customer && (
-          <div className="flex items-center gap-3">
-            <div className="min-w-0 flex-1"><p className="text-[11px] font-bold text-gray-500">CUSTOMER</p><p className="font-black truncate">{b.customer.name}</p></div>
-            <a href={`tel:${b.customer.phone}`} className="rounded-full bg-green-600 text-white px-4 py-2 font-bold">📞 {b.customer.phone}</a>
+          <div className="space-y-2">
+            <div><p className="text-[11px] font-bold text-gray-500">CUSTOMER</p><p className="font-black text-lg truncate">{b.customer.name}</p></div>
+            <Contact phone={b.customer.phone} who="customer" />
           </div>
         )}
         <div className="space-y-2 text-sm">
@@ -320,10 +320,9 @@ function ActiveRide({ b, me, cfg, busy, act, travelled }: { b: Booking; me: LatL
         )}
 
         {b.status === 'RIDE_IN_PROGRESS' && (
-          <div className="rounded-2xl bg-ink text-white py-3 text-center" aria-live="polite">
-            <p className="text-[11px] font-bold text-white/70">DISTANCE DRIVEN SO FAR</p>
-            <p className="text-3xl font-black tabular-nums">{travelled.toFixed(2)} km</p>
-            <p className="text-[11px] text-white/60">Counted from GPS since pickup · planned {b.distance_km} km</p>
+          <div className="space-y-1">
+            <Meter km={travelled} breakdown={b.fare_breakdown} />
+            <p className="text-[11px] text-gray-500 text-center">Counted from GPS since pickup · planned {b.distance_km} km · keep this screen open</p>
           </div>
         )}
         {b.status === 'RIDE_IN_PROGRESS' && <Button kind="danger" disabled={busy} onClick={() => { if (window.confirm('Complete this ride?')) act(`/driver/bookings/${b.id}/complete`); }}>COMPLETE RIDE</Button>}

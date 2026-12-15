@@ -90,7 +90,7 @@ test('the server works out the fare, and the admin can change the price', async 
   const cust = await newCustomer('Fare', '9000000002');
   const q1 = await cust.post('/api/quote', { pickup: PICK, drop: DROP });
   assert.equal(q1.status, 200);
-  assert.ok(q1.body.distance_km > 0 && q1.body.fare >= 50);
+  assert.ok(q1.body.distance_km > 0 && q1.body.fare >= 19);
   assert.equal(q1.body.route_source, 'estimate');
 
   const put = await admin.put('/api/admin/fare', { base_fare: 100, min_fare: 150, per_km: 20, waiting_per_min: 2, free_wait_minutes: 3, additional_charge: 10, additional_label: 'Night' });
@@ -201,7 +201,7 @@ test('FULL RIDE: book, alert, race for acceptance, track, OTP, complete, admin s
   const done = await winner.post(`/api/driver/bookings/${bk.id}/complete`);
   assert.equal(done.status, 200, JSON.stringify(done.body));
   assert.equal(done.body.booking.status, 'COMPLETED');
-  assert.ok(done.body.booking.final_fare >= bk.fare);
+  assert.ok(done.body.booking.final_fare > 0, "final fare follows the meter");
   const fin = await sc.waitFor('booking:update', (p) => p.id === bk.id && p.status === 'COMPLETED');
   assert.equal(fin.final_fare, done.body.booking.final_fare);
   // completing again is refused
@@ -209,7 +209,7 @@ test('FULL RIDE: book, alert, race for acceptance, track, OTP, complete, admin s
 
   // 17. admin sees it
   const stats = (await admin.get('/api/admin/stats')).body;
-  assert.ok(stats.completed_rides >= 1 && stats.total_fare_recorded >= bk.fare);
+  assert.ok(stats.completed_rides >= 1 && stats.total_fare_recorded >= fin.final_fare);
   const list = (await admin.get('/api/admin/bookings?filter=completed')).body.bookings;
   const mine = list.find((b) => b.id === bk.id);
   assert.ok(mine && mine.customer.name === 'Ravi Kumar' && mine.driver.name);
@@ -225,7 +225,7 @@ test('FULL RIDE: book, alert, race for acceptance, track, OTP, complete, admin s
     if (want.every((w) => msgs.some((m) => m.includes(w)))) break;
     await new Promise((r) => setTimeout(r, 100));
   }
-  assert.ok(msgs.some((m) => m.startsWith('🚕 NEW YLP TAXI BOOKING') && m.includes(bk.code)), 'booking message');
+  assert.ok(msgs.some((m) => m.startsWith('🛵 NEW YLP TAXI BOOKING') && m.includes(bk.code) && m.includes('Customer: ') && m.includes('Phone: ')), 'booking message names the customer and phone');
   for (const w of want) assert.ok(msgs.some((m) => m.includes(w)), w);
 
   // a customer cannot read someone else's ride
@@ -474,6 +474,8 @@ test('distance: added up from GPS while riding; drift, bad fixes and jumps are i
   const done = await driver.post(`/api/driver/bookings/${bk.id}/complete`);
   assert.equal(done.status, 200);
   assert.ok(Math.abs(done.body.booking.actual_distance_km - expected) < 0.02, 'final distance recorded');
+  { const bd = done.body.booking.fare_breakdown; const per = Number(bd.per_km), base = Number(bd.base_fare), min = Number(bd.min_fare), add = Number(bd.additional_charge || 0);
+    assert.equal(done.body.booking.final_fare, Math.round(Math.max(min, base + per * done.body.booking.actual_distance_km) + add) + Number(done.body.booking.waiting_charge || 0), 'final fare = km travelled × rate'); }
   await query('UPDATE ride_rules_settings SET complete_near_required = true'); await loadRules();
   driver.close(); cust.close();
 });

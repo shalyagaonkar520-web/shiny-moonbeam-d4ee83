@@ -31,10 +31,10 @@ const bubble = (text: string) =>
 
 function icon(kind: Pin['kind'], label?: string) {
   if (kind === 'driver') {
-    // An auto-rickshaw on a yellow disc.
+    // The rider: a scooter on a yellow disc.
     return L.divIcon({
       className: 'ylp-pin',
-      html: `<div style="position:relative;width:48px;height:48px;border-radius:9999px;background:#facc15;border:3px solid #111;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 4px 12px rgba(0,0,0,.35)">🛺${label ? bubble(label) : ''}</div>`,
+      html: `<div style="position:relative;width:48px;height:48px;border-radius:9999px;background:#facc15;border:3px solid #111;display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 4px 12px rgba(0,0,0,.35)">🛵${label ? bubble(label) : ''}</div>`,
       iconSize: [48, 48], iconAnchor: [24, 24],
     });
   }

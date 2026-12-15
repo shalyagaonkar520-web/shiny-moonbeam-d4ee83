@@ -182,7 +182,7 @@ export async function createBooking(customer, { pickup, drop, expected_fare }) {
   }
   const b = await publish(id, { fresh: true });
   notifyBoth(
-    `🚕 NEW YLP TAXI BOOKING\n\nBooking ID: #${b.code}\n\nPickup: ${b.pickup_address}\n\nDestination: ${b.drop_address}\n\nDistance: ${b.distance_km} KM\n\nFare: ${money(b.fare)}\n\nStatus: Waiting for driver acceptance.`,
+    `🛵 NEW YLP TAXI BOOKING\n\nBooking ID: #${b.code}\n\nCustomer: ${b.customer_name || '-'}\nPhone: ${b.customer_phone || '-'}\n\nPickup: ${b.pickup_address}\n\nDestination: ${b.drop_address}\n\nDistance: ${b.distance_km} KM\n\nFare: about ${money(b.fare)} (₹${Number(b.fare_breakdown?.per_km ?? 0)}/km, final fare by the meter)\n\nStatus: Waiting for driver acceptance.`,
     b.id
   );
   return b;
@@ -209,7 +209,7 @@ export async function acceptBooking(driver, bookingId) {
     throw e;
   });
   const b = await publish(id);
-  notifyBoth(`✅ DRIVER ACCEPTED\n\nBooking ID: #${b.code}\nDriver: ${b.driver_name} (${b.driver_phone || 'no phone'})\nPickup: ${b.pickup_address}`, id);
+  notifyBoth(`✅ DRIVER ACCEPTED\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name || '-'} (${b.customer_phone || '-'})\nDriver: ${b.driver_name} (${b.driver_phone || 'no phone'})\nPickup: ${b.pickup_address}`, id);
   return b;
 }
 
@@ -291,15 +291,17 @@ export async function completeRide(driver, bookingId) {
     const waiting = calcWaiting(settings, b.arrived_at, b.picked_up_at);
     const counted = (await db.query('SELECT count(*)::int AS n FROM ride_locations WHERE booking_id = $1 AND counted', [bookingId])).rows[0].n;
     const km = Number(b.travelled_km || 0);
+    // Meter: the fare is worked out from the km actually travelled (GPS). Without usable GPS, the quoted fare.
+    const metered = counted > 0 && km >= 0.05 ? calcFare(settings, km).total : Number(b.fare);
     await move(db, bookingId, 'RIDE_IN_PROGRESS', 'COMPLETED', { type: 'driver', id: driver.id }, null, {
-      completed_at: now, waiting_charge: waiting, final_fare: Math.round(b.fare + waiting),
+      completed_at: now, waiting_charge: waiting, final_fare: Math.round(metered + waiting),
       actual_distance_km: counted > 0 ? round(km, 2) : null,
     });
     return { ok: true };
   });
   if (outcome.error) throw outcome.error;
   const b = await publish(bookingId);
-  notifyBoth(`🏁 RIDE COMPLETED\n\nBooking ID: #${b.code}\nDriver: ${b.driver_name}\nFinal fare: ${money(b.final_fare)}`, bookingId);
+  notifyBoth(`🏁 RIDE COMPLETED\n\nBooking ID: #${b.code}\nCustomer: ${b.customer_name || '-'} (${b.customer_phone || '-'})\nDriver: ${b.driver_name}\nDistance: ${b.actual_distance_km != null ? Number(b.actual_distance_km).toFixed(2) + ' km' : '-'}\nFinal fare: ${money(b.final_fare)}`, bookingId);
   return b;
 }
 
