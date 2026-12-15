@@ -32,6 +32,7 @@ export default function CustomerApp() {
   const [quoteNonce, setQuoteNonce] = useState(0);
   // Quick ride (default): pickup only, the customer tells the rider where to go, the meter sets the fare.
   const [quick, setQuick] = useState(true);
+  const [acceptedPop, setAcceptedPop] = useState<string | null>(null);
 
   const center = cfg?.center ?? { lat: 14.9651, lng: 74.7105 };
 
@@ -67,7 +68,11 @@ export default function CustomerApp() {
     const s = getSocket();
     const onUpdate = (b: Booking) => {
       setBooking((cur) => (cur && cur.id !== b.id && LIVE.includes(cur.status) ? cur : b));
-      if (b.status === 'DRIVER_ACCEPTED') setFit((f) => f + 1);
+      if (b.status === 'DRIVER_ACCEPTED') {
+        setFit((f) => f + 1);
+        setAcceptedPop((cur) => cur ?? (b.driver?.name || 'Your rider'));
+        try { navigator.vibrate?.([200, 100, 200]); } catch { /* not supported */ }
+      }
       if (b.status === 'RIDE_IN_PROGRESS') { setToast('Pickup verified. Enjoy your ride!'); setFit((f) => f + 1); }
     };
     let lastFit = 0;
@@ -182,8 +187,9 @@ export default function CustomerApp() {
     const pk = booking ? booking.pickup : pickup;
     const dp = booking ? booking.drop : drop;
     const inRide = booking?.status === 'RIDE_IN_PROGRESS';
+    if (pk && booking?.status === 'DRIVER_SEARCHING') out.push({ id: 'radar', kind: 'radar', lat: pk.lat, lng: pk.lng });
     if (pk && !inRide) out.push({ id: 'pickup', kind: 'pickup', lat: pk.lat, lng: pk.lng, draggable: !booking, title: 'Pickup', label: booking ? 'Pickup' : 'My Location' });
-    if (dp && !(booking ? booking.quick : quick) && (!booking || inRide || booking.status === 'DRIVER_SEARCHING' || booking.status === 'COMPLETED')) out.push({ id: 'drop', kind: 'drop', lat: dp.lat, lng: dp.lng, title: 'Destination' });
+    if (dp && !(booking ? booking.quick : quick) && (!booking || inRide || booking.status === 'COMPLETED')) out.push({ id: 'drop', kind: 'drop', lat: dp.lat, lng: dp.lng, title: 'Destination' });
     const dl = live ?? booking?.driver?.location;
     if (booking && dl && ['DRIVER_ACCEPTED', 'DRIVER_ARRIVING', 'RIDE_IN_PROGRESS'].includes(booking.status)) out.push({ id: 'driver', kind: 'driver', lat: dl.lat, lng: dl.lng, title: 'Your scooter rider', label: booking.status === 'RIDE_IN_PROGRESS' ? undefined : 'Rider' });
     return out;
@@ -225,6 +231,17 @@ export default function CustomerApp() {
           )}
         </div>
       </div>
+
+      {acceptedPop && (
+        <div className="absolute inset-0 z-[800] grid place-items-center bg-black/40 p-6" role="alertdialog" aria-label="Rider accepted" onClick={() => setAcceptedPop(null)}>
+          <div className="ylp-pop w-full max-w-sm rounded-[28px] bg-white p-6 text-center shadow-2xl">
+            <div className="mx-auto w-20 h-20 rounded-full bg-green-600 text-white grid place-items-center text-4xl" aria-hidden>✓</div>
+            <p className="mt-4 text-2xl font-black">Rider accepted!</p>
+            <p className="mt-1 text-gray-600"><b>{acceptedPop}</b> is coming to your pickup on a 🛵 scooter.</p>
+            <button onClick={() => setAcceptedPop(null)} className="mt-5 w-full rounded-2xl bg-ylp py-3.5 text-lg font-black cursor-pointer">OK, SHOW ME</button>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div role="status" className="absolute top-20 left-3 right-3 z-[700] mx-auto max-w-md bg-ink text-white rounded-2xl px-4 py-3 font-semibold shadow-xl">{toast}</div>
@@ -396,7 +413,7 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
     <div className="rounded-2xl border-2 border-dashed border-ink p-3 text-center">
       <p className="text-[11px] font-black text-gray-500 tracking-wider">YOUR PICKUP CODE</p>
       <p className="text-4xl font-black tracking-[0.4em] pl-[0.4em]" aria-label={`Pickup code ${b.otp.split('').join(' ')}`}>{b.otp}</p>
-      <p className="text-xs text-gray-500">Tell this code to your driver only when you are in the taxi.</p>
+      <p className="text-xs text-gray-500">Tell this code to your rider only when you are on the scooter.</p>
       {(b.otp_expired || b.otp_locked) && (
         <button onClick={regen} disabled={busy} className="mt-2 text-sm font-bold underline cursor-pointer">Code {b.otp_locked ? 'locked' : 'expired'}: get a new code</button>
       )}
@@ -409,13 +426,14 @@ function RideCard({ booking: b, live, onUpdate, onNew }: { booking: Booking; liv
         <div className="flex items-center gap-4">
           <div className="relative w-14 h-14 shrink-0 ylp-pulse"><div className="absolute inset-0 rounded-full bg-ylp grid place-items-center text-2xl z-10">🛵</div></div>
           <div>
-            <h2 className="text-lg font-black leading-tight">Finding a scooter rider near you…</h2>
+            <h2 className="text-lg font-black leading-tight">Finding a scooter rider near you<span className="ylp-dots" /></h2>
             <p className="text-sm text-gray-500">Booking #{b.code}{left != null ? ` · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''}</p>
           </div>
         </div>
         <Route />
+        <div className="ylp-progress" aria-hidden><span /></div>
         <div className="flex justify-between items-center"><span className="text-sm text-gray-500">{b.quick ? 'Fare (meter)' : 'Approx fare (by meter)'}</span><span className="text-xl font-black">{b.quick ? `₹${Number(b.fare_breakdown.per_km)} / km` : rupees(b.fare)}</span></div>
-        <Otp />
+        <p className="text-xs text-gray-500 text-center">Your pickup code appears here when a rider accepts.</p>
         <ErrorText msg={err} />
         <Button kind="ghost" onClick={cancel} disabled={busy}>Cancel ride</Button>
       </Card>

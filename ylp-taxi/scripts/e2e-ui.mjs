@@ -122,7 +122,9 @@ try {
   await c.getByRole('button', { name: 'CONTINUE' }).click();
   await c.getByText('Finding a scooter rider near you').waitFor();
   const code = (await c.getByText(/^Booking #YLP\d+/).first().textContent()).match(/YLP\d+/)[0];
-  const otp = (await c.locator('[aria-label^="Pickup code"]').textContent()).trim();
+  if (await c.locator('[aria-label^="Pickup code"]').count()) throw new Error('pickup code shown before a rider accepted');
+  if (!(await c.locator('.ylp-radar').isVisible())) throw new Error('no radar scan on the map while searching');
+  await c.waitForTimeout(700);
   await shot(c, '02-customer-waiting');
   step(4, `Customer clicks Book (booking ${code}, waiting screen)`);
 
@@ -143,7 +145,12 @@ try {
   step(7, 'Driver accepts the ride');
 
   // 8. Customer sees accepted
+  await c.getByText('Rider accepted!').waitFor({ timeout: 8000 });
+  await shot(c, '03b-customer-accepted-popup');
+  await c.getByRole('button', { name: 'OK, SHOW ME' }).click();
   await c.getByText('YOUR RIDER IS COMING').waitFor({ timeout: 8000 });
+  const otp = (await c.locator('[aria-label^="Pickup code"]').textContent()).trim();
+  if (!/^\d{4}$/.test(otp)) throw new Error('no pickup code after acceptance');
   await c.getByText('Driver', { exact: true }).first().waitFor();
   step(8, 'Customer sees "YOUR RIDER IS COMING" with rider details, call / SMS / WhatsApp');
 

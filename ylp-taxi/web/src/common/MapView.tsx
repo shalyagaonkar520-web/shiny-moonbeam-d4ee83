@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import type { LatLng } from '../api';
 
-export type Pin = LatLng & { id: string; kind: 'pickup' | 'drop' | 'driver' | 'me' | 'place'; draggable?: boolean; title?: string; /** Small bubble above the pin, e.g. "My Location". */ label?: string };
+export type Pin = LatLng & { id: string; kind: 'pickup' | 'drop' | 'driver' | 'me' | 'place' | 'radar'; draggable?: boolean; title?: string; /** Small bubble above the pin, e.g. "My Location". */ label?: string };
 
 type Props = {
   center: LatLng;
@@ -24,12 +24,16 @@ type Props = {
   className?: string;
 };
 
-const COLORS: Record<Pin['kind'], string> = { pickup: '#16a34a', drop: '#dc2626', driver: '#111111', me: '#2563eb', place: '#7c3aed' };
+const COLORS: Record<Pin['kind'], string> = { pickup: '#16a34a', drop: '#dc2626', driver: '#111111', me: '#2563eb', place: '#7c3aed', radar: '#facc15' };
 
 const bubble = (text: string) =>
   `<div style="position:absolute;bottom:100%;left:50%;transform:translate(-50%,-6px);background:#fff;color:#111;font:700 15px/1 system-ui,sans-serif;padding:9px 14px;border-radius:9999px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.18)">${text}<span style="position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:#fff"></span></div>`;
 
 function icon(kind: Pin['kind'], label?: string) {
+  if (kind === 'radar') {
+    // Searching for a rider: rings and a sweeping beam spreading out from the pickup.
+    return L.divIcon({ className: 'ylp-pin', html: '<div class="ylp-radar"><span class="ring"></span><span class="ring"></span><span class="ring"></span><span class="grid"></span><span class="sweep"></span></div>', iconSize: [320, 320], iconAnchor: [160, 160] });
+  }
   if (kind === 'driver') {
     // The rider: a scooter on a yellow disc.
     return L.divIcon({
@@ -108,7 +112,7 @@ export default function MapView({ center, zoom = 15, tileUrl, pins = [], route, 
       seen.add(p.id);
       let mk = markers.current.get(p.id);
       if (!mk) {
-        mk = L.marker([p.lat, p.lng], { icon: icon(p.kind, p.label), draggable: !!p.draggable, title: p.title, zIndexOffset: p.kind === 'driver' ? 1000 : 0 }).addTo(m);
+        mk = L.marker([p.lat, p.lng], { icon: icon(p.kind, p.label), draggable: !!p.draggable, title: p.title, zIndexOffset: p.kind === 'driver' ? 1000 : p.kind === 'radar' ? -1000 : 0, interactive: p.kind !== 'radar', keyboard: p.kind !== 'radar' }).addTo(m);
         const id = p.id;
         mk.on('dragend', () => { const ll = mk!.getLatLng(); handlers.current.onPinDrag?.(id, { lat: ll.lat, lng: ll.lng }); });
         markers.current.set(p.id, mk);
