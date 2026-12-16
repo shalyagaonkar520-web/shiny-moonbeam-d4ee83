@@ -53,3 +53,27 @@ body { -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-
 .ylp-pop { animation: ylp-pop .45s cubic-bezier(.2, 1.4, .4, 1) both; }
 @keyframes ylp-pop { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .ylp-radar .ring, .ylp-radar .sweep, .ylp-progress > span, .ylp-pop { animation: none; } }
+
+/* Home screen artwork melts into the plain background between the two pictures. */
+.ylp-fade-down { mask-image: linear-gradient(#000 55%, transparent); -webkit-mask-image: linear-gradient(#000 55%, transparent); }
+.ylp-fade-up { mask-image: linear-gradient(transparent, #000 45%); -webkit-mask-image: linear-gradient(transparent, #000 45%); }
+
+/* The big booking button: a raised face on a dark base. Pressing pushes the face down into the base. */
+.ylp-cta-wrap { position: relative; }
+.ylp-cta-wrap::before { content: ""; position: absolute; inset: 0 0 -14px; border-radius: 44px; border: 4px solid #ffb700; animation: ylp-cta-ring 1.8s ease-out infinite; }
+.ylp-cta { position: relative; display: block; width: 100%; padding: 0; border-radius: 44px; background: #0b1a3a; cursor: pointer; user-select: none; touch-action: manipulation;
+  box-shadow: 0 16px 0 #0b1a3a, 0 34px 34px rgba(20, 35, 90, .45); }
+.ylp-cta-face { position: relative; display: block; overflow: hidden; padding: 20px 22px 22px; border-radius: 44px; border: 4px solid #0b1a3a; color: #08142d;
+  background: linear-gradient(#fff17a, #ffd91a 38%, #ffbf00 72%, #ff9d00);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, .85), inset 0 -8px 0 rgba(226, 112, 0, .75); transition: transform .09s ease-out, filter .15s; }
+.ylp-cta-face::before { content: ""; position: absolute; left: 5%; right: 5%; top: 7px; height: 34%; border-radius: 34px; background: linear-gradient(rgba(255, 255, 255, .7), rgba(255, 255, 255, 0)); pointer-events: none; }
+.ylp-cta-face::after { content: ""; position: absolute; top: -20%; bottom: -20%; left: -40%; width: 26%; transform: skewX(-20deg); background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .75), transparent); animation: ylp-cta-shine 3s ease-in-out infinite; pointer-events: none; }
+.ylp-cta-face > * { position: relative; z-index: 1; }
+.ylp-cta:hover .ylp-cta-face { filter: brightness(1.06); transform: translateY(-3px); }
+.ylp-cta:active .ylp-cta-face { transform: translateY(13px); filter: brightness(.95); }
+.ylp-cta:focus-visible { outline: 4px solid #2563eb; outline-offset: 20px; }
+.ylp-tap { display: inline-block; font-size: 1.3em; animation: ylp-tap 1s ease-in-out infinite; }
+@keyframes ylp-cta-ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.09, 1.22); opacity: 0; } }
+@keyframes ylp-cta-shine { 0%, 45% { left: -40%; } 85%, 100% { left: 130%; } }
+@keyframes ylp-tap { 0%, 100% { transform: translateY(3px); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .ylp-cta-wrap::before, .ylp-cta-face::after, .ylp-tap { animation: none; } .ylp-cta-wrap::before { display: none; } }

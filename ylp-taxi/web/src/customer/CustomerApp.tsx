@@ -4,7 +4,11 @@ import { getSocket, resetSocket } from '../socket';
 import MapView, { type Pin } from '../common/MapView';
 import { Button, Card, ErrorText, Field, Logo } from '../common/ui';
 import PlacePicker from './PlacePicker';
-import { Contact, Meter, etaMin, followLine, meterFare } from '../common/ride';
+import Home from './Home';
+import { Contact, Meter, useCountdown, etaMin, followLine, meterFare } from '../common/ride';
+
+// One-button home screen. false = the older screen with pickup, destination and fare.
+const ONE_TAP: boolean = true;
 
 type Area = { mode: 'india' | 'radius'; radiusKm: number | null; maxTripKm: number; center: LatLng };
 type Fare = { base_fare: number; min_fare: number; per_km: number; additional_charge: number };
@@ -63,6 +67,8 @@ export default function CustomerApp() {
   }, []);
 
   // ---- live updates ----
+  const bookingId = useRef<string | null>(null);
+  bookingId.current = booking?.id ?? null;
   useEffect(() => {
     if (!customer) return;
     const s = getSocket();
@@ -87,7 +93,7 @@ export default function CustomerApp() {
         setAcceptedPop((cur) => cur ?? (b.driver?.name || 'Your rider'));
         try { navigator.vibrate?.([200, 100, 200]); } catch { /* not supported */ }
       }
-      if (b.status === 'RIDE_IN_PROGRESS') { setToast('Pickup verified. Enjoy your ride!'); setFit((f) => f + 1); }
+      if (b.status === 'RIDE_IN_PROGRESS') { setToast('Ride started. Enjoy your ride!'); setFit((f) => f + 1); }
     };
     let lastFit = 0;
     const onLoc = (p: Live & { id: string }) => { setLive(p); if (Date.now() - lastFit > 12000) { lastFit = Date.now(); setFit((f) => f + 1); } };
@@ -95,6 +101,12 @@ export default function CustomerApp() {
       setToast('Your rider has arrived at the pickup point.');
       setBooking((cur) => (cur && cur.id === p.id && !cur.arrived_at ? { ...cur, arrived_at: new Date().toISOString() } : cur));
     };
+    // Back online (phone was asleep, no signal): catch up on anything missed, like a rider accepting.
+    const onConnect = () => {
+      const id = bookingId.current;
+      if (id) api<{ booking: Booking }>(`/customer/bookings/${id}`).then((r) => { if (bookingId.current === id) setBooking(r.booking); }).catch(() => {});
+    };
+    s.on('connect', onConnect);
     s.on('booking:update', onUpdate);
     s.on('driver:location', onLoc);
     s.on('booking:arrived', onArrived);
@@ -103,7 +115,7 @@ export default function CustomerApp() {
     // Admin changed the service area: take the new limits and re-check the fare.
     const onArea = (area: Area) => { setCfg((c) => (c ? { ...c, serviceArea: area } : c)); setQuoteNonce((n) => n + 1); };
     s.on('area:update', onArea);
-    return () => { s.off('booking:update', onUpdate); s.off('driver:location', onLoc); s.off('booking:arrived', onArrived); s.off('fare:update', onFare); s.off('area:update', onArea); };
+    return () => { s.off('connect', onConnect); s.off('booking:update', onUpdate); s.off('driver:location', onLoc); s.off('booking:arrived', onArrived); s.off('fare:update', onFare); s.off('area:update', onArea); };
   }, [customer]);
 
   // Safety net: if the socket drops, poll the ride every 10 s.
@@ -164,6 +176,47 @@ export default function CustomerApp() {
     );
   };
 
+  // One tap: location, then book straight away.
+  const [step, setStep] = useState<'locating' | 'booking' | null>(null);
+  const customerNow = useRef(customer);
+  customerNow.current = customer;
+  const bookAt = async (at: Place, who: Customer | null = customerNow.current) => {
+    if (!who) { setStep(null); setAskDetails(true); return; } // first time only
+    setStep('booking');
+    const shown = new Promise((done) => setTimeout(done, 1200)); // long enough to read
+    await book(who, at, shown);
+    setStep(null);
+  };
+  const oneTap = () => {
+    setErr(null);
+    if (!navigator.geolocation) { setErr('This phone has no location.'); return; }
+    setStep('locating');
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const p = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const a = cfg?.serviceArea;
+        if (a && a.mode === 'radius' && a.radiusKm != null && kmBetween(a.center, p) > a.radiusKm) {
+          setStep(null);
+          setErr(`You are outside the YLP TAXI area (within ${a.radiusKm} km of Yellapur).`);
+          return;
+        }
+        const at = { ...(await reverse(p)), lat: p.lat, lng: p.lng };
+        setPickup(at);
+        bookAt(at);
+      },
+      (e) => { setStep(null); setErr(e.code === e.PERMISSION_DENIED ? 'Location is blocked. Allow location for this site, then tap the button again.' : 'Could not find your location. Turn on GPS and tap again.'); },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+    );
+  };
+
+  // The customer stays on the home screen until a rider accepts; only then the map screen opens.
+  const onHome = ONE_TAP && (!booking || (!booking.accepted_at && ['DRIVER_SEARCHING', 'NO_DRIVER_AVAILABLE', 'EXPIRED', 'CANCELLED'].includes(booking.status)));
+  const cancelWaiting = async () => {
+    if (!booking || !window.confirm('Cancel this ride?')) return;
+    try { setBooking((await api<{ booking: Booking }>(`/customer/bookings/${booking.id}/cancel`, { body: { reason: 'Cancelled by customer' } })).booking); }
+    catch (e) { setToast(e instanceof ApiError ? e.message : 'Could not cancel. Try again.'); }
+  };
+
   const onPinDrag = async (id: string, p: LatLng) => {
     if (id !== 'pickup' || booking) return;
     setPickup({ ...p, address: 'Finding address…' });
@@ -171,20 +224,25 @@ export default function CustomerApp() {
     setPickup({ ...place, lat: p.lat, lng: p.lng });
   };
 
-  const book = async (who: Customer | null = customer) => {
-    if (!pickup || (!quick && (!drop || !quote))) return;
-    if (!who) { setAskDetails(true); return; }
+  const book = async (who: Customer | null = customer, at: Place | null = pickup, hold?: Promise<unknown>): Promise<boolean> => {
+    if (!at || (!quick && (!drop || !quote))) return false;
+    if (!who) { setAskDetails(true); return false; }
     setBusy(true); setErr(null);
     try {
-      const body = quick ? { pickup, quick: true, expected_fare: cfg?.fare ? meterFare(cfg.fare as unknown as Record<string, unknown>, 0) : undefined } : { pickup, drop, expected_fare: quote!.fare };
+      const body = quick ? { pickup: at, quick: true, expected_fare: cfg?.fare ? meterFare(cfg.fare as unknown as Record<string, unknown>, 0) : undefined } : { pickup, drop, expected_fare: quote!.fare };
       const r = await api<{ booking: Booking }>('/customer/bookings', { body });
-      setBooking(r.booking);
+      await hold;
+      // A rider may have accepted while the message was showing: take the newest state, never go back to "waiting".
+      const now = hold ? await api<{ booking: Booking }>(`/customer/bookings/${r.booking.id}`).then((x) => x.booking, () => r.booking) : r.booking;
+      setBooking((cur) => (cur?.id === now.id && now.status === 'DRIVER_SEARCHING' ? cur : now));
       setLive(null);
+      return true;
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'app_locked') { window.location.reload(); return; }
+      if (e instanceof ApiError && e.code === 'app_locked') { window.location.reload(); return false; }
       if (e instanceof ApiError && e.code === 'no_customer') { setCustomer(null); setAskDetails(true); }
       else if (e instanceof ApiError && e.code === 'fare_changed') { setQuoteNonce((n) => n + 1); setToast(e.message); }
       else setErr(e instanceof ApiError ? e.message : 'Booking failed. Please try again.');
+      return false;
     } finally { setBusy(false); }
   };
 
@@ -231,7 +289,7 @@ export default function CustomerApp() {
   return (
     <div className="h-full relative overflow-hidden bg-gray-100">
       {/* Map fills the screen */}
-      <div className="absolute inset-0">
+      <div className="absolute inset-0 isolate">
         <MapView center={center} zoom={17} tileUrl={cfg?.tileUrl} pins={pins} route={routeLine} routeColor="#2563eb" fitKey={fit} onPinDrag={onPinDrag} padBottom={sheetH} />
       </div>
 
@@ -263,10 +321,16 @@ export default function CustomerApp() {
         <div role="status" className="absolute top-20 left-3 right-3 z-[700] mx-auto max-w-md bg-ink text-white rounded-2xl px-4 py-3 font-semibold shadow-xl">{toast}</div>
       )}
 
+      {onHome && (
+        <Home perKm={perKm} minFare={cfg?.fare ? meterFare(cfg.fare as unknown as Record<string, unknown>, 0) : 0} step={step} booking={booking}
+          err={err ?? (booking?.status === 'NO_DRIVER_AVAILABLE' ? 'No rider is free right now. Please tap again.' : null)}
+          onBook={oneTap} onPickOnMap={() => setPicker('pickup')} onCancel={cancelWaiting} />
+      )}
+
       {/* Bottom sheet */}
       <div className="absolute left-0 right-0 bottom-0 z-[600] p-3">
         <div className="mx-auto max-w-md" ref={sheetRef}>
-          {!booking ? (
+          {onHome ? null : !booking ? (
             <Card className="p-4 sm:p-5 space-y-3 !rounded-[28px] shadow-[0_-4px_30px_rgba(0,0,0,.14)]">
               <div className="rounded-[22px] bg-gray-50 border border-gray-100 divide-y divide-gray-200/70">
                 <button onClick={() => setPicker('pickup')} className="w-full flex items-center gap-4 px-4 py-3.5 text-left cursor-pointer">
@@ -350,6 +414,7 @@ export default function CustomerApp() {
             if (picker === 'pickup') setPickup(p); else setDrop(p);
             setPicker(null);
             setErr(null);
+            if (ONE_TAP) bookAt(p);
           }}
         />
       )}
@@ -357,7 +422,7 @@ export default function CustomerApp() {
       {askDetails && (
         <DetailsModal
           onClose={() => setAskDetails(false)}
-          onDone={(c) => { resetSocket(); setCustomer(c); setAskDetails(false); book(c); }}
+          onDone={(c) => { resetSocket(); setCustomer(c); setAskDetails(false); if (ONE_TAP && pickup) bookAt(pickup, c); else book(c); }}
         />
       )}
     </div>
@@ -391,13 +456,6 @@ function DetailsModal({ onClose, onDone }: { onClose: () => void; onDone: (c: Cu
       </Card>
     </div>
   );
-}
-
-function useCountdown(until: string | null) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
-  if (!until) return null;
-  return Math.max(0, Math.round((new Date(until).getTime() - now) / 1000));
 }
 
 function RideCard({ booking: b, live, roadKm, onUpdate, onNew }: { booking: Booking; live: Live | null; roadKm: number | null; onUpdate: (b: Booking) => void; onNew: (keepRoute?: boolean) => void }) {
@@ -454,7 +512,7 @@ function RideCard({ booking: b, live, roadKm, onUpdate, onNew }: { booking: Book
         <Route />
         <div className="ylp-progress" aria-hidden><span /></div>
         <div className="flex justify-between items-center"><span className="text-sm text-gray-500">{b.quick ? 'Fare (meter)' : 'Approx fare (by meter)'}</span><span className="text-xl font-black">{b.quick ? `₹${Number(b.fare_breakdown.per_km)} / km` : rupees(b.fare)}</span></div>
-        <p className="text-xs text-gray-500 text-center">Your pickup code appears here when a rider accepts.</p>
+        <p className="text-xs text-gray-500 text-center">We will tell you as soon as a rider accepts.</p>
         <ErrorText msg={err} />
         <Button kind="ghost" onClick={cancel} disabled={busy}>Cancel ride</Button>
       </Card>
@@ -500,7 +558,7 @@ function RideCard({ booking: b, live, roadKm, onUpdate, onNew }: { booking: Book
       <Card className="p-5 space-y-4">
         <div className="text-center">
           <p className="text-xs font-black text-violet-700 tracking-wider">RIDE IN PROGRESS</p>
-          <p className="text-sm text-gray-500">Pickup verified · Booking #{b.code}</p>
+          <p className="text-sm text-gray-500">Booking #{b.code}</p>
         </div>
         <Route />
         {!b.quick && <div className="grid grid-cols-2 gap-2 text-center">

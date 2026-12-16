@@ -90,40 +90,25 @@ try {
   // 1. Customer opens YLP TAXI
   const c = customer.page;
   await c.goto(base + '/');
-  await c.getByText('Add your pickup location').waitFor();
-  step(1, 'Customer opens YLP TAXI');
+  const bookBtn = c.getByRole('button', { name: 'Book a scooter taxi' });
+  await bookBtn.waitFor();
+  await c.waitForTimeout(500);
+  await shot(c, '01-customer-home');
+  step(1, 'Customer opens YLP TAXI (one button)');
 
-  // 2. Detect location
-  await c.getByText('Add your pickup location').click();
-  await c.getByRole('button', { name: /Detect my current location/ }).click();
-  await waitText(c, (t) => !t.includes('Add your pickup location') && !t.includes('Finding your'));
-  step(2, 'Customer detects location (pickup filled in)');
-
-  // 3. Destination: open "Where to?", choose on map, move the map, confirm
-  await c.getByRole('button', { name: /Destination/ }).click();
-  await c.getByText('Add your destination').click();
-  await c.getByRole('button', { name: /Choose on map/ }).click();
-  const map = c.locator('.leaflet-container').last();
-  const box = await map.boundingBox();
-  await c.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await c.mouse.down();
-  await c.mouse.move(box.x + box.width / 2 - 160, box.y + box.height / 2 - 140, { steps: 12 });
-  await c.mouse.up();
-  await c.getByRole('button', { name: 'CONFIRM THIS POINT' }).click({ timeout: 15000 });
-  await c.getByText('APPROX', { exact: true }).waitFor();
-  await waitText(c, (t) => /≈ [0-9.]+ km/.test(t));
-  await shot(c, '01-customer-quote');
-  step(3, 'Customer selects a destination (route, distance, time and fare shown)');
-
-  // 4. Book
-  await c.getByRole('button', { name: /BOOK SCOOTER/ }).click();
+  await bookBtn.click();
+  await c.getByLabel('Your name').waitFor({ timeout: 15000 });
+  step(2, 'Phone location taken');
   await c.getByLabel('Your name').fill('Ravi Kumar');
   await c.getByLabel('Mobile number').fill('9876543210');
   await c.getByRole('button', { name: 'CONTINUE' }).click();
-  await c.getByText('Finding a scooter rider near you').waitFor();
+  step(3, 'First time only: name and mobile number');
+  await c.getByText('Booking your ride').waitFor();
+  await shot(c, '01b-customer-booking');
+  await c.getByText('Waiting for a rider to accept').waitFor();
   const code = (await c.getByText(/^Booking #YLP\d+/).first().textContent()).match(/YLP\d+/)[0];
   if (await c.locator('[aria-label^="Pickup code"]').count()) throw new Error('pickup code shown before a rider accepted');
-  if (!(await c.locator('.ylp-radar').isVisible())) throw new Error('no radar scan on the map while searching');
+  if (!(await c.getByText('per km').isVisible())) throw new Error('left the home screen before a rider accepted');
   await c.waitForTimeout(700);
   await shot(c, '02-customer-waiting');
   step(4, `Customer clicks Book (booking ${code}, waiting screen)`);
@@ -141,7 +126,8 @@ try {
 
   // 7. Accept
   await d.getByRole('button', { name: 'ACCEPT RIDE' }).click();
-  await d.getByRole('button', { name: 'START TO PICKUP' }).waitFor();
+  await d.getByRole('button', { name: 'START RIDE' }).waitFor();
+  await shot(d, '03c-driver-start-ride');
   step(7, 'Driver accepts the ride');
 
   // 8. Customer sees accepted
@@ -149,13 +135,11 @@ try {
   await shot(c, '03b-customer-accepted-popup');
   await c.getByRole('button', { name: 'OK, SHOW ME' }).click();
   await c.getByText('YOUR RIDER IS COMING').waitFor({ timeout: 8000 });
-  const otp = (await c.locator('[aria-label^="Pickup code"]').textContent()).trim();
-  if (!/^\d{4}$/.test(otp)) throw new Error('no pickup code after acceptance');
+  if (await c.locator('[aria-label^="Pickup code"]').count()) throw new Error('a code is shown although none is needed');
   await c.getByText('Driver', { exact: true }).first().waitFor();
   step(8, 'Customer sees "YOUR RIDER IS COMING" with rider details, call / SMS / WhatsApp');
 
   // 9. Tracking
-  await d.getByRole('button', { name: 'START TO PICKUP' }).click();
   await driver.ctx.setGeolocation({ latitude: 14.9630, longitude: 74.7060 });
   await waitText(c, (t) => /RIDER IS\s*[\d.]+ km/.test(t), 15000);
   await shot(c, '04-customer-tracking');
@@ -166,13 +150,16 @@ try {
   await c.getByText('YOUR RIDER HAS ARRIVED', { exact: true }).waitFor({ timeout: 15000 });
   step(10, 'Driver reaches the customer (customer told the driver has arrived)');
 
-  // 11, 12. OTP
-  step(11, `Customer provides the OTP (${otp.length} digits, shown only on the customer screen)`);
-  if ((await d.content()).includes(`>${otp}<`)) throw new Error('OTP visible on the driver screen');
-  await d.locator('#otp').fill(otp);
-  await d.getByRole('button', { name: /VERIFY CODE/ }).click();
+  // 11, 12. One tap starts the ride
+  await d.getByRole('button', { name: 'START RIDE' }).click();
   await d.getByRole('button', { name: 'COMPLETE RIDE' }).waitFor({ timeout: 8000 });
-  step(12, 'Driver verifies the OTP (checked on the server)');
+  step(11, 'Rider taps START RIDE at the pickup');
+  for (let i = 1; i <= 4; i++) { await driver.ctx.setGeolocation({ latitude: PICK.latitude + i * 0.003, longitude: PICK.longitude }); await d.waitForTimeout(3300); }
+  const km = (t) => Number(/TRAVELLED\s*([\d.]+) km/.exec(t)?.[1] || 0) > 0.9;
+  await waitText(d, km, 8000);
+  await waitText(c, km, 8000);
+  await shot(d, '05a-driver-meter');
+  step(12, 'Km and ₹ count up on both phones');
 
   // 13. In progress
   await c.getByText('RIDE IN PROGRESS').waitFor({ timeout: 8000 });
@@ -206,18 +193,12 @@ try {
   console.log('✔ extra: two requests shown during a ride, one accepted as the next ride');
 
   // 14, 15. Destination + complete
-  // Drive to the drop point the customer actually chose (the server checks the driver is near it).
-  const drop = await c.evaluate(async () => (await (await fetch('/api/customer/bookings/active')).json()).booking.drop);
-  await driver.ctx.setGeolocation({ latitude: (drop.lat + 14.9651) / 2, longitude: (drop.lng + 74.7105) / 2 });
-  await d.waitForTimeout(1200);
-  await driver.ctx.setGeolocation({ latitude: drop.lat, longitude: drop.lng });
-  await d.waitForTimeout(1500);
   step(14, 'Driver reaches the destination');
   await d.getByRole('button', { name: 'COMPLETE RIDE' }).click();
   await d.getByText('Ride completed').waitFor({ timeout: 8000 });
   await shot(d, '06-driver-completed');
   step(15, 'Driver completes the ride (final fare shown to collect)');
-  await d.getByRole('button', { name: 'START TO PICKUP' }).waitFor({ timeout: 8000 });
+  await d.getByRole('button', { name: 'START RIDE' }).waitFor({ timeout: 8000 });
   await more[0].page.getByText('YOUR RIDER IS COMING').waitFor({ timeout: 8000 });
   await d.getByRole('button', { name: 'PAID · GO TO NEXT RIDE' }).click();
   for (const x of more) await x.send(`/api/customer/bookings/${x.id}/cancel`, {});
@@ -292,10 +273,9 @@ try {
   await c.waitForLoadState('networkidle');
   const again = c.getByRole('button', { name: 'BOOK ANOTHER RIDE' });
   if (await again.isVisible().catch(() => false)) await again.click();
-  await c.getByText('BOOK QUICK RIDE').waitFor({ timeout: 10000 });
-  await c.getByText('PER KM').waitFor();
+  await c.getByText('₹25').waitFor({ timeout: 10000 }); // the price the admin saved above
   await shot(c, '13-customer-quick-ride');
-  console.log('✔ extra: quick ride is the default (no destination, price per km)');
+  console.log('✔ extra: the home screen shows the new price');
 
   // Extra: admin locks the app; customers see Coming soon; an admin-made ID opens it.
   await a.getByRole('button', { name: 'App lock' }).click();
@@ -316,13 +296,13 @@ try {
   await c.getByText('Wrong ID or password').waitFor();
   await c.getByLabel('Password', { exact: true }).fill('secret12');
   await c.getByRole('button', { name: 'OPEN YLP TAXI' }).click();
-  await c.getByText('Add your pickup location').or(c.getByText('PICKUP', { exact: true })).first().waitFor({ timeout: 10000 });
+  await c.getByRole('button', { name: 'Book a scooter taxi' }).waitFor({ timeout: 10000 });
   await a.getByRole('switch', { name: 'Lock YLP TAXI' }).click();
   await a.getByText('Unlocked. Everyone can book again').waitFor();
   console.log('✔ extra: admin lock shows Coming soon; ID/password login opens the app');
 } catch (e) {
   failed = e;
-  console.error('✖ FAILED:', e.message);
+  console.error('✖ FAILED:', e.stack);
   for (const ctx of browser.contexts()) for (const p of ctx.pages()) await p.screenshot({ path: path.join(shots, `fail-${Date.now()}.png`) }).catch(() => {});
 } finally {
   await browser.close();

@@ -70,7 +70,7 @@ const common = (b) => ({
 });
 
 export function customerView(b) {
-  const showOtp = b.otp_enc && !b.otp_verified_at && ['DRIVER_SEARCHING', 'DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
+  const showOtp = rideRules().otp_required && b.otp_enc && !b.otp_verified_at && ['DRIVER_SEARCHING', 'DRIVER_ACCEPTED', 'DRIVER_ARRIVING'].includes(b.status);
   let otp = null;
   if (showOtp) { try { otp = otpDecrypt(b.otp_enc); } catch { otp = null; } }
   return {
@@ -96,6 +96,7 @@ export function driverView(b) {
     ...common(b),
     customer: { name: b.customer_name, phone: b.customer_phone },
     pickup_verified: !!b.otp_verified_at,
+    otp_required: rideRules().otp_required,
     otp_attempts_left: Math.max(0, config.otpMaxAttempts - (b.otp_attempts || 0)),
   };
 }
@@ -268,14 +269,23 @@ export async function startPickup(driver, bookingId) {
   return b;
 }
 
+/** One tap at the pickup: no code. Still refused when the rider is not near the customer (admin rule). */
+export async function beginRide(driver, bookingId) {
+  if (rideRules().otp_required) throw new HttpError(400, 'Enter the 4-digit code.', 'otp_required');
+  const b = (await query('SELECT status FROM bookings WHERE id = $1 AND driver_id = $2', [bookingId, driver.id])).rows[0];
+  if (b?.status === 'DRIVER_ACCEPTED') await startPickup(driver, bookingId);
+  return verifyPickupOtp(driver, bookingId, null);
+}
+
+/** code null = no code needed (only beginRide does this). */
 export async function verifyPickupOtp(driver, bookingId, code) {
   const outcome = await tx(async (db) => {
     const b = await ownRide(db, driver, bookingId, 'DRIVER_ARRIVING');
     const o = (await db.query('SELECT * FROM ride_otp WHERE booking_id = $1 FOR UPDATE', [bookingId])).rows[0];
     if (!o) throw new HttpError(500, 'No pickup code on this ride.');
     if (o.verified_at) throw new HttpError(409, 'Pickup is already verified.');
-    if (new Date(o.expires_at) < new Date()) return { error: new HttpError(410, 'This code has expired. Ask the customer to generate a new one.', 'otp_expired') };
-    if (o.attempts >= config.otpMaxAttempts) return { error: new HttpError(429, 'Too many wrong codes. Ask the customer to generate a new one.', 'otp_locked') };
+    if (code != null && new Date(o.expires_at) < new Date()) return { error: new HttpError(410, 'This code has expired. Ask the customer to generate a new one.', 'otp_expired') };
+    if (code != null && o.attempts >= config.otpMaxAttempts) return { error: new HttpError(429, 'Too many wrong codes. Ask the customer to generate a new one.', 'otp_locked') };
 
     const rules = rideRules();
     if (rules.otp_near_required) {
@@ -283,7 +293,7 @@ export async function verifyPickupOtp(driver, bookingId, code) {
       if (err) return { error: err };
     }
 
-    if (!otpMatches(bookingId, String(code), o.otp_hash)) {
+    if (code != null && !otpMatches(bookingId, String(code), o.otp_hash)) {
       const attempts = o.attempts + 1;
       await db.query('UPDATE ride_otp SET attempts = $2, updated_at = now() WHERE booking_id = $1', [bookingId, attempts]);
       const left = Math.max(0, config.otpMaxAttempts - attempts);
@@ -291,7 +301,7 @@ export async function verifyPickupOtp(driver, bookingId, code) {
     }
     await db.query('UPDATE ride_otp SET verified_at = now(), updated_at = now() WHERE booking_id = $1', [bookingId]);
     const actor = { type: 'driver', id: driver.id };
-    await move(db, bookingId, 'DRIVER_ARRIVING', 'PICKUP_OTP_VERIFIED', actor, 'OTP verified');
+    await move(db, bookingId, 'DRIVER_ARRIVING', 'PICKUP_OTP_VERIFIED', actor, code != null ? 'OTP verified' : 'Started by the rider');
     await move(db, bookingId, 'PICKUP_OTP_VERIFIED', 'RIDE_IN_PROGRESS', actor, null, { picked_up_at: new Date() });
     // The distance count starts where the driver is now.
     await db.query(`UPDATE bookings b SET travelled_km = 0, track_lat = d.last_lat, track_lng = d.last_lng, track_at = now()
@@ -300,7 +310,7 @@ export async function verifyPickupOtp(driver, bookingId, code) {
   });
   if (outcome.error) throw outcome.error;
   const b = await publish(bookingId);
-  notifyBoth(`🔐 PICKUP VERIFIED\n\nBooking ID: #${b.code}\nDriver: ${b.driver_name}\nRide is now in progress.`, bookingId);
+  notifyBoth(`🔐 RIDE STARTED\n\nBooking ID: #${b.code}\nDriver: ${b.driver_name}\nRide is now in progress.`, bookingId);
   return b;
 }
 

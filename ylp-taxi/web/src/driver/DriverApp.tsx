@@ -196,7 +196,7 @@ function Dashboard({ user, logout }: { user: StaffUser; logout: () => void }) {
       const r = await api<{ booking: Booking }>(path, { body });
       setSt((c) => (c ? withRide(c, r.booking) : c));
       if (r.booking.status === 'COMPLETED') { setRideDone(r.booking); window.scrollTo({ top: 0 }); load(); }
-      else if (path.endsWith('/start')) setRideDone(null);
+      else if (/\/(start|begin)$/.test(path)) setRideDone(null);
       return r.booking;
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : 'Something went wrong.');
@@ -415,9 +415,15 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, onCancel }: { b: Booking
         {!(b.quick && !toPickup) && <a href={googleNavUrl(target)} target="_blank" rel="noopener noreferrer" onClick={(e) => { e.preventDefault(); startNavigation(target); }}
           className="block text-center rounded-2xl border-2 border-ink py-3 font-black">🧭 GOOGLE MAPS · TO {toPickup ? 'PICKUP' : 'DESTINATION'}</a>}
 
-        {b.status === 'DRIVER_ACCEPTED' && <Button kind="dark" disabled={busy} onClick={() => act(`/driver/bookings/${b.id}/start`)}>START TO PICKUP</Button>}
+        {toPickup && !b.otp_required && (
+          <div className="space-y-1">
+            <Button kind="success" disabled={busy} onClick={() => act(`/driver/bookings/${b.id}/begin`)}>START RIDE</Button>
+            <p className="text-xs text-center text-gray-500">Tap when the customer is on the scooter. Km and ₹ start counting.</p>
+          </div>
+        )}
+        {b.otp_required && b.status === 'DRIVER_ACCEPTED' && <Button kind="dark" disabled={busy} onClick={() => act(`/driver/bookings/${b.id}/start`)}>START TO PICKUP</Button>}
 
-        {b.status === 'DRIVER_ARRIVING' && (
+        {b.otp_required && b.status === 'DRIVER_ARRIVING' && (
           <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); act(`/driver/bookings/${b.id}/verify-otp`, { otp }).then((r) => r && setOtp('')); }}>
             <label className="block text-sm font-bold" htmlFor="otp">At the pickup? Ask the customer for the 4-digit code:</label>
             <input id="otp" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" autoComplete="one-time-code"
@@ -430,7 +436,7 @@ function ActiveRide({ b, me, cfg, busy, act, travelled, onCancel }: { b: Booking
         {b.status === 'RIDE_IN_PROGRESS' && (
           <div className="space-y-1">
             <Meter km={travelled} breakdown={b.fare_breakdown} />
-            <p className="text-[11px] text-gray-500 text-center">Counted from GPS since pickup · planned {b.distance_km} km · the screen stays on during the ride</p>
+            <p className="text-[11px] text-gray-500 text-center">Counted from GPS since pickup {b.quick ? '' : `· planned ${b.distance_km} km `}· the screen stays on during the ride</p>
           </div>
         )}
         {b.status === 'RIDE_IN_PROGRESS' && <Button kind="danger" disabled={busy} onClick={() => { if (window.confirm('Complete this ride?')) act(`/driver/bookings/${b.id}/complete`); }}>COMPLETE RIDE</Button>}

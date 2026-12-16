@@ -189,7 +189,7 @@ adminRouter.delete('/access-users/:aid', wrap(async (req, res) => {
 adminRouter.get('/ride-rules', wrap(async (_req, res) => res.json({ rules: rideRules() })));
 
 const metres = z.number().int().min(50).max(50000);
-const rulesBody = z.object({ otp_near_required: z.boolean(), otp_near_m: metres, complete_near_required: z.boolean(), complete_near_m: metres });
+const rulesBody = z.object({ otp_near_required: z.boolean(), otp_near_m: metres, complete_near_required: z.boolean(), complete_near_m: metres, otp_required: z.boolean().optional() });
 adminRouter.put('/ride-rules', wrap(async (req, res) => {
   const b = rulesBody.safeParse(req.body);
   if (!b.success) throw new HttpError(400, 'Distances must be whole metres from 50 to 50000.');

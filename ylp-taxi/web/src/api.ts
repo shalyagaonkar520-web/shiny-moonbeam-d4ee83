@@ -21,7 +21,7 @@ export type Booking = {
   driver?: { id?: number; name: string; phone: string; vehicle: { type?: string; model?: string; plate?: string; color?: string }; location: (LatLng & { at?: string }) | null } | null;
   // driver/admin view
   customer?: { name: string; phone: string };
-  otp_attempts_left?: number;
+  otp_attempts_left?: number; otp_required?: boolean;
   actual_distance_km?: number | null;
   travelled_km?: number;
 };

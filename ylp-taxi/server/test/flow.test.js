@@ -17,6 +17,7 @@ process.env.GEO_RATE_PER_MIN = '1000';
 process.env.BOOK_RATE_PER_10MIN = '1000';
 process.env.ACCESS_RATE_PER_10MIN = '1000';
 process.env.LOGIN_RATE_PER_15MIN = '1000';
+process.env.SESSION_RATE_PER_15MIN = '1000';
 process.env.BOOTSTRAP_ADMIN_EMAIL = 'admin@test.local';
 process.env.BOOTSTRAP_ADMIN_PASSWORD = 'Boot1234';
 process.env.BOOTSTRAP_DRIVER_EMAIL = 'driver@test.local';
@@ -26,6 +27,7 @@ delete process.env.DATABASE_URL;
 const { startDevDb } = await import('../src/devdb.js');
 const { start } = await import('../src/index.js');
 const { query } = await import('../src/db.js');
+const { loadRules } = await import('../src/rules.js');
 const { Client, allClients } = await import('./helpers.js');
 
 let app, db, base;
@@ -36,6 +38,9 @@ before(async () => {
   db = await startDevDb({ port: 54330, persist: false });
   app = await start({ port: 0, databaseUrl: db.url });
   base = `http://localhost:${app.port}`;
+  // Most tests use the customer's code; starting without it has its own test.
+  await query('UPDATE ride_rules_settings SET otp_required = true');
+  await loadRules();
 });
 after(async () => { allClients.forEach((c) => c.close()); await app?.stop(); await db?.stop(); });
 
@@ -220,7 +225,7 @@ test('FULL RIDE: book, alert, race for acceptance, track, OTP, complete, admin s
   // driver is free again, and Telegram messages were produced (test mode)
   assert.equal((await winner.get('/api/driver/state')).body.active, null);
   // Telegram messages are recorded in the background (they never hold up a ride), so give them a moment.
-  const want = ['NEW YLP TAXI BOOKING', 'DRIVER ACCEPTED', 'PICKUP VERIFIED', 'RIDE COMPLETED'];
+  const want = ['NEW YLP TAXI BOOKING', 'DRIVER ACCEPTED', 'RIDE STARTED', 'RIDE COMPLETED'];
   let msgs = [];
   for (let i = 0; i < 20; i++) {
     msgs = (await query("SELECT message FROM notifications WHERE booking_id = $1 AND audience = 'admin'", [bk.id])).rows.map((r) => r.message);
@@ -662,6 +667,33 @@ test('more requests show during a ride; the next ride is queued, and only one ca
   assert.equal((await p(c, 'start')).status, 200);
   await query("UPDATE bookings SET status = 'CANCELLED' WHERE id = ANY($1)", [[c.id, e.id]]);
   [d, ...custs].forEach((x) => x.close());
+});
+
+test('start without a code: one tap near the pickup, then the meter runs', async () => {
+  const { c: d } = await staff('driver@test.local', 'Driver2024x');
+  await d.post('/api/driver/online', { online: true });
+  await d.post('/api/driver/location', { lat: 14.94, lng: 74.69, accuracy: 5 }); // far away
+  const cust = await newCustomer('OneTap', '9000000041');
+  const bk = (await cust.post('/api/customer/bookings', { pickup: PICK, quick: true })).body.booking;
+  assert.equal((await d.post(`/api/driver/bookings/${bk.id}/begin`)).status, 400, 'a code is needed while the rule is on');
+  await query('UPDATE ride_rules_settings SET otp_required = false');
+  await loadRules();
+  assert.equal((await d.post(`/api/driver/bookings/${bk.id}/begin`)).status, 404, 'not this rider\'s ride');
+  assert.equal((await d.post(`/api/driver/bookings/${bk.id}/accept`)).status, 200);
+  assert.equal((await cust.get(`/api/customer/bookings/${bk.id}`)).body.booking.otp, null);
+  const far = await d.post(`/api/driver/bookings/${bk.id}/begin`);
+  assert.equal(far.status, 409);
+  assert.equal(far.body.code, 'too_far_from_pickup');
+  await d.post('/api/driver/location', { lat: PICK.lat, lng: PICK.lng, accuracy: 5 });
+  const go = await d.post(`/api/driver/bookings/${bk.id}/begin`);
+  assert.equal(go.status, 200, JSON.stringify(go.body));
+  assert.equal(go.body.booking.status, 'RIDE_IN_PROGRESS');
+  const m = await d.post('/api/driver/location', { lat: PICK.lat + 0.01, lng: PICK.lng, accuracy: 5 });
+  assert.ok(m.body.travelled_km > 1, 'km count from the tap');
+  assert.equal((await d.post(`/api/driver/bookings/${bk.id}/complete`)).status, 200);
+  await query('UPDATE ride_rules_settings SET otp_required = true');
+  await loadRules();
+  d.close(); cust.close();
 });
 
 test('a rider who cancels before pickup passes the ride to the other riders; the customer keeps it', async () => {

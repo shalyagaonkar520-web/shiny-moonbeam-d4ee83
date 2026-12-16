@@ -9,7 +9,7 @@ import { createBooking, cancelBooking, regenerateOtp, loadBooking, customerView,
 
 export const customerRouter = express.Router();
 
-const sessionLimit = rateLimit({ windowMs: 15 * 60_000, limit: 20, standardHeaders: true, legacyHeaders: false });
+const sessionLimit = rateLimit({ windowMs: 15 * 60_000, limit: config.sessionRatePer15Min, standardHeaders: true, legacyHeaders: false });
 const bookLimit = rateLimit({ windowMs: 10 * 60_000, limit: config.bookRatePer10Min, standardHeaders: true, legacyHeaders: false });
 
 const phone = z.string().trim().transform((s) => s.replace(/[\s-]/g, '').replace(/^\+?91/, '')).refine((s) => /^[6-9]\d{9}$/.test(s), 'Enter a 10-digit mobile number.');

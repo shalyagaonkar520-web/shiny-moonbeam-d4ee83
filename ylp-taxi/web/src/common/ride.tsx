@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { kmBetween, rupees, type LatLng } from '../api';
 
 /**
@@ -56,4 +57,12 @@ export function Contact({ phone, who }: { phone: string; who: string }) {
       </div>
     </div>
   );
+}
+
+/** Seconds left until a time, ticking. */
+export function useCountdown(until: string | null) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  if (!until) return null;
+  return Math.max(0, Math.round((new Date(until).getTime() - now) / 1000));
 }

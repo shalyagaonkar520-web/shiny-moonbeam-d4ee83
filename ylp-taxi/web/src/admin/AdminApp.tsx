@@ -9,7 +9,7 @@ type Stats = { total_bookings: number; active_rides: number; completed_rides: nu
 type Driver = { id: number; email: string; name: string; phone: string; active: boolean; must_change_password: boolean; is_online: boolean; on_ride: boolean; location: (LatLng & { at: string }) | null; vehicle: { type: string; make_model: string; plate: string; color: string } | null };
 type Fare = { base_fare: number; min_fare: number; per_km: number; waiting_per_min: number; free_wait_minutes: number; additional_charge: number; additional_label: string; created_at?: string };
 type Tab = 'bookings' | 'live' | 'drivers' | 'fares' | 'area' | 'rules' | 'audit' | 'lock';
-type Rules = { otp_near_required: boolean; otp_near_m: number; complete_near_required: boolean; complete_near_m: number };
+type Rules = { otp_near_required: boolean; otp_near_m: number; complete_near_required: boolean; complete_near_m: number; otp_required: boolean };
 type Area = { mode: 'india' | 'radius'; radius_km: number; max_trip_km: number; search_radius_km: number };
 
 export default function AdminApp() {
@@ -585,7 +585,7 @@ function RideRules() {
     setMsg(null); setErr(null);
     try {
       const x = await api<{ rules: Rules }>('/admin/ride-rules', { method: 'PUT', body: {
-        otp_near_required: r.otp_near_required, otp_near_m: Math.round(Number(r.otp_near_m)),
+        otp_required: r.otp_required, otp_near_required: r.otp_near_required, otp_near_m: Math.round(Number(r.otp_near_m)),
         complete_near_required: r.complete_near_required, complete_near_m: Math.round(Number(r.complete_near_m)) } });
       setR(x.rules); setMsg('Saved. Rides use these rules straight away.');
     } catch (x) { setErr(x instanceof ApiError ? x.message : 'Could not save.'); }
@@ -606,7 +606,14 @@ function RideRules() {
     <Card className="p-4 sm:p-6 max-w-2xl">
       <form onSubmit={save} className="space-y-3">
         <p className="text-sm text-gray-600">Location checks on the driver. Switch them off if GPS is unreliable or for testing.</p>
-        {row('OTP only near the customer', 'The driver can enter the pickup OTP only when close to the pickup point.', 'otp_near_required', 'otp_near_m', 'How close to the pickup (metres)')}
+        <div className="rounded-2xl border border-gray-200 p-4 space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <div><p className="font-bold">Ask for the customer's code</p><p className="text-sm text-gray-600">The driver must type the customer's 4-digit code to start the ride.</p></div>
+            <Toggle on={r.otp_required} onChange={(v) => setR({ ...r, otp_required: v })} label="Ask for the customer's code" />
+          </div>
+          <p className={`text-xs font-black ${r.otp_required ? 'text-green-700' : 'text-gray-500'}`}>{r.otp_required ? 'ON' : 'OFF: the driver taps START RIDE'}</p>
+        </div>
+        {row('OTP only near the customer', 'The driver can start the ride only when close to the pickup point.', 'otp_near_required', 'otp_near_m', 'How close to the pickup (metres)')}
         {row('Complete ride only near the destination', 'The driver can press COMPLETE RIDE only when close to the drop point.', 'complete_near_required', 'complete_near_m', 'How close to the destination (metres)')}
         <div className="space-y-2"><ErrorText msg={err} />{msg && <p className="text-sm font-semibold text-green-700">{msg}</p>}</div>
         <Button type="submit" kind="dark">SAVE RIDE RULES</Button>
