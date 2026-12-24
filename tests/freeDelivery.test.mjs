@@ -35,5 +35,25 @@ check('Friday order pays delivery', fri.deliveryCharge === 20 && fri.freeDeliver
 check('Saturday order has free delivery', sat.deliveryCharge === 0 && sat.freeDeliveryReason === 'Weekend Free Delivery');
 check('Sunday order has free delivery', sun.deliveryCharge === 0 && sun.grandTotal === sun.subtotal);
 check('Monday order pays delivery again', mon.deliveryCharge === 20);
+
+// Christmas offer: every day from 24 Dec 2026 00:00 IST to 31 Dec 2026 23:59:59 IST.
+const istD = (y, mo, d, h = 12, m = 0, s = 0) => new Date(Date.UTC(y, mo, d, h, m, s) - 330 * 60 * 1000);
+const reasonBoth = (d) => [web.freeDeliveryReasonAt(d), server.freeDeliveryReasonAt(d)];
+const xmasCases = [
+  ['Wed 23 Dec 11:59:59 PM IST is charged', istD(2026, 11, 23, 23, 59, 59), ''],
+  ['Thu 24 Dec 12:00:00 AM IST is free (Christmas)', istD(2026, 11, 24, 0, 0, 0), 'Christmas Free Delivery'],
+  ['Fri 25 Dec midday is free (Christmas)', istD(2026, 11, 25), 'Christmas Free Delivery'],
+  ['Sat 26 Dec says Christmas, not Weekend', istD(2026, 11, 26), 'Christmas Free Delivery'],
+  ['Tue 29 Dec (a weekday) is free', istD(2026, 11, 29), 'Christmas Free Delivery'],
+  ['Thu 31 Dec 11:59:59 PM IST is free', istD(2026, 11, 31, 23, 59, 59), 'Christmas Free Delivery'],
+  ['Fri 1 Jan 2027 12:00:00 AM IST is charged again', istD(2027, 0, 1, 0, 0, 0), ''],
+  ['Sat 2 Jan 2027 is back to the weekend rule', istD(2027, 0, 2), 'Weekend Free Delivery'],
+  ['Wed 25 Nov 2026 reason is empty', ist(25), ''],
+];
+for (const [name, d, want] of xmasCases) { const [w, s] = reasonBoth(d); check(name, w === want && s === want); }
+check('Christmas windows match', web.CHRISTMAS_START_MS === server.CHRISTMAS_START_MS && web.CHRISTMAS_END_MS === server.CHRISTMAS_END_MS);
+const tue29 = await order(istD(2026, 11, 29)); const jan1 = await order(istD(2027, 0, 1, 10));
+check('Tue 29 Dec order has free delivery', tue29.deliveryCharge === 0 && tue29.freeDeliveryReason === 'Christmas Free Delivery');
+check('Fri 1 Jan 2027 order pays delivery', jan1.deliveryCharge === 20 && jan1.freeDeliveryReason === '');
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

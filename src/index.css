@@ -311,3 +311,82 @@
 .marker-pin.delivery { background: #e11d48; }
 .marker-pin.restaurant { background: #111827; }
 .marker-pin.nearby { background: #9ca3af; }
+
+/* ------------------------------------------------------------------------
+   Christmas look, 24-31 Dec 2026. <html class="xmas"> is set by
+   src/components/ChristmasTheme.tsx only inside that window, so every rule
+   below switches off by itself on 1 Jan 2027. Brand pink-red becomes
+   Christmas red, the bright pink accents become pine green, and the pale
+   pink and grey backgrounds become a warm snow white.
+   ------------------------------------------------------------------------ */
+html.xmas body { background: #fbf8f1; }
+html.xmas .bg-\[\#f6f6f7\],
+html.xmas .bg-\[\#fff5f7\] { background-color: #fbf8f1; }
+html.xmas .from-\[\#fff5f7\] { --tw-gradient-from: #fbf8f1; }
+html.xmas .via-\[\#fff9fb\] { --tw-gradient-via: #fdfbf6; }
+
+html.xmas .text-\[\#e11d48\],
+html.xmas .hover\:text-\[\#e11d48\]:hover { color: #c8102e; }
+html.xmas .bg-\[\#e11d48\],
+html.xmas .hover\:bg-\[\#e11d48\]:hover { background-color: #c8102e; }
+html.xmas .border-\[\#e11d48\] { border-color: #c8102e; }
+html.xmas .from-\[\#e11d48\] { --tw-gradient-from: #c8102e; }
+html.xmas .via-\[\#e11d48\] { --tw-gradient-via: #c8102e; }
+html.xmas .to-\[\#e11d48\] { --tw-gradient-to: #c8102e; }
+
+html.xmas .bg-\[\#ff2e74\],
+html.xmas .hover\:bg-\[\#ff2e74\]:hover { background-color: #1f7a3a; }
+html.xmas .hover\:border-\[\#ff2e74\]:hover { border-color: #1f7a3a; }
+html.xmas .from-\[\#ff2e74\] { --tw-gradient-from: #1f7a3a; }
+
+/* A string of Christmas lights under the home header. */
+html.xmas header.safe-top { position: relative; }
+html.xmas header.safe-top::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 6px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, #e0242f 2.5px, transparent 3px) 0 0 / 48px 6px repeat-x,
+    radial-gradient(circle, #f5b301 2.5px, transparent 3px) 16px 0 / 48px 6px repeat-x,
+    radial-gradient(circle, #1f9d4c 2.5px, transparent 3px) 32px 0 / 48px 6px repeat-x;
+  z-index: 5;
+  animation: xmas-twinkle 1.6s ease-in-out infinite alternate;
+}
+@keyframes xmas-twinkle { from { opacity: .65; } to { opacity: 1; } }
+
+.xmas-banner {
+  background:
+    radial-gradient(circle at 12% 20%, rgba(255,255,255,.25) 0 1.5px, transparent 2px) 0 0 / 34px 30px,
+    radial-gradient(circle at 70% 60%, rgba(255,255,255,.18) 0 1.5px, transparent 2px) 0 0 / 46px 38px,
+    linear-gradient(135deg, #c8102e 0%, #9e0d1f 55%, #1f6b35 100%);
+}
+
+.xmas-snow {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 40;
+}
+.xmas-snow span {
+  position: absolute;
+  top: -24px;
+  color: #a8c8e8;
+  opacity: .75;
+  text-shadow: 0 0 2px rgba(255,255,255,.9);
+  animation-name: xmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+@keyframes xmas-fall {
+  to { transform: translate3d(var(--drift, 0px), 105vh, 0) rotate(180deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow { display: none; }
+  html.xmas header.safe-top::after { animation: none; }
+}

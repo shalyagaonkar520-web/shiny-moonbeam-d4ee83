@@ -38,6 +38,7 @@ const LocationPicker = lazy(() => import('./components/LocationPicker'));
 const InstallAppModal = lazy(() => import('./components/InstallAppModal'));
 import FoodLoader from './components/FoodLoader';
 import OperatingHoursGate from './components/OperatingHoursGate';
+import ChristmasTheme from './components/ChristmasTheme';
 import { useInstallModalStore } from './store/installModalStore';
 const FeedbackPage = lazy(() => import('./components/FeedbackPage'));
 const AboutFounder = lazy(() => import('./components/AboutFounder'));
@@ -240,6 +241,8 @@ export default function App() {
           }
         }}
       />
+      {/* Christmas look and snowfall, 24-31 Dec 2026 only; off by itself after. */}
+      <ChristmasTheme />
       <SiteClosedGate>
       <OperatingHoursGate>
         {/* Lazy, so they need their own boundary; neither shows anything until opened. */}

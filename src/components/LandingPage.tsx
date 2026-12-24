@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { ChristmasBanner } from './ChristmasTheme';
 import MenuFilterChips from './MenuFilterChips';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -620,6 +621,11 @@ export default function LandingPage() {
           </div>
         </div>
       </header>
+
+      {/* Christmas offer banner, 24-31 Dec 2026 only. */}
+      {!searchQuery.trim() && (
+        <ChristmasBanner onOrder={() => bestsellersRef.current?.scrollIntoView({ behavior: 'smooth' })} />
+      )}
 
       {/* Offers carousel. Hidden while searching so results sit directly
           under the search box. Sentence case: a page of all-caps headings
