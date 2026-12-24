@@ -319,9 +319,14 @@
    Christmas red, the bright pink accents become pine green, and the pale
    pink and grey backgrounds become a warm snow white.
    ------------------------------------------------------------------------ */
-html.xmas body { background: #fbf8f1; }
+/* Faint repeating Santa, gifts, trees and stars behind everything. Cards stay
+   white on top of it, so menus read as before. Inline, so there is no new
+   file for the CDN to cache. */
+html.xmas { --xmas-bg: url('data:image/svg+xml;charset=utf-8,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22260%22 height=%22250%22 viewBox=%220 0 260 250%22%3E%3Cg opacity=%22.24%22 font-family=%22Segoe UI Emoji%2CApple Color Emoji%2CNoto Color Emoji%2Csans-serif%22%3E%3Ctext x=%2230%22 y=%2240%22 font-size=%2234%22 transform=%22rotate%28-10 30 40%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%F0%9F%8E%85%3C/text%3E%3Ctext x=%22130%22 y=%2230%22 font-size=%2226%22 transform=%22rotate%288 130 30%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%F0%9F%8E%81%3C/text%3E%3Ctext x=%22200%22 y=%2295%22 font-size=%2230%22 transform=%22rotate%280 200 95%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%F0%9F%8E%84%3C/text%3E%3Ctext x=%2270%22 y=%22120%22 font-size=%2222%22 transform=%22rotate%28-12 70 120%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%F0%9F%8E%81%3C/text%3E%3Ctext x=%22160%22 y=%22165%22 font-size=%2228%22 transform=%22rotate%2810 160 165%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%F0%9F%8E%85%3C/text%3E%3Ctext x=%2225%22 y=%22200%22 font-size=%2216%22 transform=%22rotate%280 25 200%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%E2%AD%90%3C/text%3E%3Ctext x=%22110%22 y=%22215%22 font-size=%2226%22 transform=%22rotate%286 110 215%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%F0%9F%8E%81%3C/text%3E%3Ctext x=%22215%22 y=%22215%22 font-size=%2216%22 transform=%22rotate%280 215 215%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3Ctext x=%22100%22 y=%2275%22 font-size=%2212%22 transform=%22rotate%280 100 75%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%E2%9D%84%EF%B8%8F%3C/text%3E%3Ctext x=%22240%22 y=%22150%22 font-size=%2212%22 transform=%22rotate%280 240 150%29%22 text-anchor=%22middle%22 dominant-baseline=%22central%22%3E%E2%AD%90%3C/text%3E%3C/g%3E%3C/svg%3E'); }
+html.xmas body { background: #fbf8f1 var(--xmas-bg) repeat; }
 html.xmas .bg-\[\#f6f6f7\],
-html.xmas .bg-\[\#fff5f7\] { background-color: #fbf8f1; }
+html.xmas .bg-\[\#fff5f7\] { background-color: #fbf8f1; background-image: var(--xmas-bg); background-repeat: repeat; }
+html.xmas .bg-gradient-to-b.from-\[\#fff5f7\] { background-image: var(--xmas-bg); background-color: #fbf8f1; }
 html.xmas .from-\[\#fff5f7\] { --tw-gradient-from: #fbf8f1; }
 html.xmas .via-\[\#fff9fb\] { --tw-gradient-via: #fdfbf6; }
 

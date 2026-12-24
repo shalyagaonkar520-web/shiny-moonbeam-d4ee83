@@ -64,7 +64,11 @@ export function ChristmasBanner({ onOrder }: { onOrder?: () => void }) {
               </button>
             )}
           </div>
-          <div className="text-6xl sm:text-7xl leading-none select-none shrink-0" aria-hidden="true">🎄</div>
+          <div className="relative shrink-0 select-none leading-none" aria-hidden="true">
+            <span className="block text-6xl sm:text-7xl">🎅</span>
+            <span className="absolute -bottom-1 -left-4 text-3xl">🎁</span>
+            <span className="absolute -bottom-1 -right-2 text-2xl">🎁</span>
+          </div>
         </div>
       </div>
     </div>
