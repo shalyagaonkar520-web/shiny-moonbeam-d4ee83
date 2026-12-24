@@ -65,6 +65,7 @@ const AddressesPage = lazy(() => import('./components/AddressesPage'));
 import { useSystemStore } from './store/systemStore';
 import { useMenuStore } from './store/menuStore';
 import { useDishAvailabilityStore } from './store/dishAvailabilityStore';
+import { useLiveContentStore } from './store/liveContentStore';
 
 function GoldenParticles() {
   return null;
@@ -119,8 +120,15 @@ function PageTransition({ children }: { children: React.ReactNode }) {
 export default function App() {
   const listenSettings = useSystemStore(state => state.listenSettings);
   const listenToMenu = useMenuStore(state => state.listenToMenu);
+  const liveMenuVersion = useLiveContentStore(state => state.menuVersion);
 
   const setDeferredPrompt = useInstallModalStore(state => state.setDeferredPrompt);
+
+  // Banners, announcements and (when switched on) dish prices published from
+  // the Super Admin: one cached request per open.
+  useEffect(() => {
+    void useLiveContentStore.getState().load();
+  }, []);
 
   // ID Partner rider delivery on/off, area and ETA: one read per start.
   useEffect(() => {
@@ -259,7 +267,7 @@ export default function App() {
             <StaffRedirect />
             <PageTransition>
               <Suspense fallback={<FoodLoader />}>
-                <Routes>
+                <Routes key={liveMenuVersion}>
                   <Route path="/" element={<LandingPage />} />
                   <Route path="/food" element={<CategoryPage type="food" />} />
                   <Route path="/grocery" element={<CategoryPage type="grocery" />} />

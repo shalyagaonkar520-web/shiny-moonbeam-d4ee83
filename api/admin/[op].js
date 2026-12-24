@@ -1,4 +1,5 @@
-// /api/admin/refund, /api/admin/health and /api/admin/set-password, served
+// /api/admin/refund, /api/admin/health, /api/admin/set-password and
+// /api/admin/catalog (public, cached), served
 // by one function.
 //
 // Vercel's Hobby plan allows 12 functions and the site already had 11, so
@@ -9,9 +10,10 @@ import refund from '../_admin/refund.js';
 import health from '../_admin/health.js';
 import setPassword from '../_admin/set-password.js';
 import telegram from '../_admin/telegram.js';
+import catalog from '../_admin/catalog.js';
 import { panelCors } from '../_staffAuth.js';
 
-const HANDLERS = { refund, health, 'set-password': setPassword, telegram };
+const HANDLERS = { refund, health, 'set-password': setPassword, telegram, catalog };
 
 export default async function handler(req, res) {
   const op = HANDLERS[String(req.query?.op || '')];

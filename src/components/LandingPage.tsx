@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { ChristmasBanner } from './ChristmasTheme';
+import LiveBanners from './LiveBanners';
 import MenuFilterChips from './MenuFilterChips';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -626,6 +627,9 @@ export default function LandingPage() {
       {!searchQuery.trim() && (
         <ChristmasBanner onOrder={() => bestsellersRef.current?.scrollIntoView({ behavior: 'smooth' })} />
       )}
+
+      {/* Announcements and banners published from the Super Admin. */}
+      {!searchQuery.trim() && <LiveBanners />}
 
       {/* Offers carousel. Hidden while searching so results sit directly
           under the search box. Sentence case: a page of all-caps headings
