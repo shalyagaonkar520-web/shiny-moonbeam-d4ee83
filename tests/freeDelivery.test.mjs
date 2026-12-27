@@ -36,18 +36,22 @@ check('Saturday order has free delivery', sat.deliveryCharge === 0 && sat.freeDe
 check('Sunday order has free delivery', sun.deliveryCharge === 0 && sun.grandTotal === sun.subtotal);
 check('Monday order pays delivery again', mon.deliveryCharge === 20);
 
-// Christmas week follows the normal weekend rule; only the look is seasonal.
+// Free every day 24-30 Dec; the look runs a day longer.
 const istD = (y, mo, d, h = 12, m = 0, s = 0) => new Date(Date.UTC(y, mo, d, h, m, s) - 330 * 60 * 1000);
 const xmasCases = [
-  ['Fri 25 Dec is charged', istD(2026, 11, 25), ''],
-  ['Sun 27 Dec 11:59:59 PM IST is weekend free', istD(2026, 11, 27, 23, 59, 59), 'Weekend Free Delivery'],
-  ['Mon 28 Dec 12:00:00 AM IST is charged', istD(2026, 11, 28, 0, 0, 0), ''],
+  ['Wed 23 Dec 11:59:59 PM IST is charged', istD(2026, 11, 23, 23, 59, 59), ''],
+  ['Mon 28 Dec 12:00:00 AM IST is free', istD(2026, 11, 28, 0, 0, 0), 'Christmas Free Delivery'],
+  ['Wed 30 Dec 11:59:59 PM IST is free', istD(2026, 11, 30, 23, 59, 59), 'Christmas Free Delivery'],
+  ['Thu 31 Dec 12:00:00 AM IST is charged', istD(2026, 11, 31, 0, 0, 0), ''],
   ['Thu 31 Dec is charged', istD(2026, 11, 31), ''],
   ['Sat 2 Jan 2027 is weekend free', istD(2027, 0, 2), 'Weekend Free Delivery'],
 ];
 for (const [name, d, want] of xmasCases) check(name, web.freeDeliveryReasonAt(d) === want && server.freeDeliveryReasonAt(d) === want);
 const tue29 = await order(istD(2026, 11, 29));
-check('Tue 29 Dec order pays delivery', tue29.deliveryCharge === 20 && tue29.freeDeliveryReason === '');
+check('Tue 29 Dec order has free delivery', tue29.deliveryCharge === 0 && tue29.freeDeliveryReason === 'Christmas Free Delivery');
+const thu31 = await order(istD(2026, 11, 31));
+check('Thu 31 Dec order pays delivery', thu31.deliveryCharge === 20 && thu31.freeDeliveryReason === '');
+check('Offer windows match', web.FREE_OFFER_START_MS === server.FREE_OFFER_START_MS && web.FREE_OFFER_END_MS === server.FREE_OFFER_END_MS);
 check('Christmas look is on till 31 Dec 11:59:59 PM IST', web.isChristmasSeason(istD(2026, 11, 31, 23, 59, 59)));
 check('Christmas look is off from 1 Jan 12:00:00 AM IST', !web.isChristmasSeason(istD(2027, 0, 1, 0, 0, 0)));
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');

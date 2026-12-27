@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useChristmasSeason } from '../lib/christmas';
+import { useChristmasSeason, useFreeDeliveryOffer } from '../lib/christmas';
 
 // Light snowfall over the whole app during the Christmas window. It never
 // takes taps (pointer-events: none) and is hidden for "reduce motion". The
@@ -42,9 +42,10 @@ export default function ChristmasTheme() {
   );
 }
 
-/** Home page banner: Merry Christmas + the usual weekend free delivery. */
+/** Home page banner: Merry Christmas + free delivery (daily till 30 Dec, then weekends). */
 export function ChristmasBanner({ onOrder }: { onOrder?: () => void }) {
   const on = useChristmasSeason();
+  const everyDay = useFreeDeliveryOffer();
   if (!on) return null;
   return (
     <div className="max-w-xl lg:max-w-5xl mx-auto px-4 mt-3">
@@ -52,8 +53,8 @@ export function ChristmasBanner({ onOrder }: { onOrder?: () => void }) {
         <div className="relative z-10 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#fde68a]">Merry Christmas from Minto</p>
-            <h2 className="text-lg sm:text-xl font-black leading-tight mt-1">Free delivery every weekend</h2>
-            <p className="text-white/85 text-xs font-medium mt-0.5">Every Saturday and Sunday</p>
+            <h2 className="text-lg sm:text-xl font-black leading-tight mt-1">{everyDay ? 'Free delivery on every order' : 'Free delivery every weekend'}</h2>
+            <p className="text-white/85 text-xs font-medium mt-0.5">{everyDay ? 'Every day, till 30 December' : 'Every Saturday and Sunday'}</p>
             {onOrder && (
               <button
                 type="button"
