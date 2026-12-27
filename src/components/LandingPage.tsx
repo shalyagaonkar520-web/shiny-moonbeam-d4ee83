@@ -622,7 +622,7 @@ export default function LandingPage() {
         </div>
       </header>
 
-      {/* Christmas offer banner, 24-31 Dec 2026 only. */}
+      {/* Christmas banner, 24-31 Dec 2026 only. */}
       {!searchQuery.trim() && (
         <ChristmasBanner onOrder={() => bestsellersRef.current?.scrollIntoView({ behavior: 'smooth' })} />
       )}

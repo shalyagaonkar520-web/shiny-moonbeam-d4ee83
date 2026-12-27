@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useChristmasSeason } from '../lib/christmas';
 
-// Light snowfall over the whole app while the Christmas offer runs. It never
+// Light snowfall over the whole app during the Christmas window. It never
 // takes taps (pointer-events: none) and is hidden for "reduce motion". The
 // `xmas` class on <html> switches the colours in index.css.
 const FLAKES = Array.from({ length: 18 }, (_, i) => ({
@@ -42,7 +42,7 @@ export default function ChristmasTheme() {
   );
 }
 
-/** Home page banner: Merry Christmas + free delivery till 31 Dec. */
+/** Home page banner: Merry Christmas + the usual weekend free delivery. */
 export function ChristmasBanner({ onOrder }: { onOrder?: () => void }) {
   const on = useChristmasSeason();
   if (!on) return null;
@@ -52,8 +52,8 @@ export function ChristmasBanner({ onOrder }: { onOrder?: () => void }) {
         <div className="relative z-10 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#fde68a]">Merry Christmas from Minto</p>
-            <h2 className="text-lg sm:text-xl font-black leading-tight mt-1">Free delivery on every order</h2>
-            <p className="text-white/85 text-xs font-medium mt-0.5">Every day, till 31 December</p>
+            <h2 className="text-lg sm:text-xl font-black leading-tight mt-1">Free delivery every weekend</h2>
+            <p className="text-white/85 text-xs font-medium mt-0.5">Every Saturday and Sunday</p>
             {onOrder && (
               <button
                 type="button"
