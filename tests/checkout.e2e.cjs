@@ -105,6 +105,7 @@ const okServer = (payment) => async (r, body) => {
     check('A COD requested', sent.paymentMethod === 'cod');
     check('A navigated to tracking', /\/track\/[0-9]{13}/.test(p.url()), p.url().replace(BASE, ''));
     check('A WhatsApp opened with order id', calls.wa.some((u) => decodeURIComponent(u).includes(sent.orderId || '@@')), `(${calls.wa.length} opens)`);
+    check('order message invites to the WhatsApp group', calls.wa.some((u) => decodeURIComponent(u).includes('https://chat.whatsapp.com/KNTedwGPTS43HEpckRn24w')));
     const cartAfter = await p.evaluate(() => JSON.parse(localStorage.getItem('mintoo-cart') || '{}')?.state?.items?.length ?? -1);
     check('A cart cleared after order', cartAfter === 0);
     check('A no browser Firestore write (server path)', calls.firestoreWrites === 0);

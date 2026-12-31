@@ -1,6 +1,7 @@
 import { useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, PackageSearch } from 'lucide-react';
 import { useSEO } from '../utils/seo';
+import JoinWhatsAppGroup from './JoinWhatsAppGroup';
 
 /**
  * Stands in for the tracking screens (/track and /track/:orderId) while live
@@ -41,6 +42,7 @@ export default function TrackComingSoon() {
             You'll soon be able to follow your order here. For now, we'll keep you posted on WhatsApp.
           </p>
         </div>
+        {orderId && <JoinWhatsAppGroup />}
         <button
           onClick={() => navigate('/')}
           className="w-full py-3 rounded-2xl bg-[#e11d48] text-white font-bold text-sm active:scale-95 transition-all cursor-pointer"

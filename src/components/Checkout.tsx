@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { openExternal } from '../lib/openExternal';
+import { WHATSAPP_GROUP_INVITE } from '../lib/whatsappGroup';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useCartStore } from '../store/cartStore';
 import { useBulkOrderStore } from '../store/bulkOrderStore';
@@ -413,6 +414,8 @@ export default function Checkout() {
         hotelName ? `🏨 *${hotelName} Order via Minto*` : `🍽️ *Minto - All Orders*`,
         `👉 https://momsmagic.shop`,
         `━━━━━━━━━━━━━━━━`,
+        GAP,
+        WHATSAPP_GROUP_INVITE,
       ].filter((l) => l !== '').map((l) => (l === GAP ? '' : l)).join('\n');
     };
 

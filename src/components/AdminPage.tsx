@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { setOrderStage, type OrderStageAction } from '../lib/orderStatus';
 import { toStage, type Stage } from '../lib/orderStage';
 import { openExternal } from '../lib/openExternal';
+import { WHATSAPP_GROUP_LINE } from '../lib/whatsappGroup';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Power, ShieldAlert, Clock, Save, Phone, Bell, Loader2, 
@@ -649,10 +650,12 @@ export default function AdminPage() {
 
       let message = '';
       if (stage === 'out_for_delivery') {
-        message = `🚚 Your Minto order is on the way!\\n\\nTrack your order live:\\n${trackingLink || `https://momsmagic.shop/track/${orderId}`}\\n\\nThank you for ordering from Minto ❤️`;
+        message = `🚚 Your Minto order is on the way!\n\nTrack your order live:\n${trackingLink || `https://momsmagic.shop/track/${orderId}`}\n\nThank you for ordering from Minto ❤️`;
       } else {
-        message = `*Minto Update* 🍲\\n\\nYour order (ID: ${orderId.slice(0,8)}) is now *${newStatus.toUpperCase()}*.\\n\\nThank you for ordering from Minto ❤️`;
+        message = `*Minto Update* 🍲\n\nYour order (ID: ${orderId.slice(0,8)}) is now *${newStatus.toUpperCase()}*.\n\nThank you for ordering from Minto ❤️`;
       }
+      // Invite once when the order is confirmed and once when it is delivered.
+      if (stage === 'confirmed' || stage === 'delivered') message += `\n\n${WHATSAPP_GROUP_LINE}`;
       
       let cleanPhone = phone.replace(/[^0-9]/g, '');
       if (cleanPhone.length === 10) cleanPhone = '91' + cleanPhone;
