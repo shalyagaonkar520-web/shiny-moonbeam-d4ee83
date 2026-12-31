@@ -23,6 +23,7 @@ import { useSEO } from '../utils/seo';
 import DishImage from './DishImage';
 import { PARTNER_HOTEL_PRODUCTS } from '../data/partnerHotelItems';
 import AdUnit from './AdUnit';
+import FeaturedCombos from './FeaturedCombos';
 import NewYearCakeBanner from './NewYearCakeBanner';
 import { MOIDIN_VADAPAV_MENU } from '../data/moidinVadapavMenu';
 import { ALAMEEN_VEG_CAFE_MENU } from '../data/alameenVegCafeMenu';
@@ -133,7 +134,7 @@ const PARTNER_HOTELS_LIST = [
   {
     id: 'dev-bakery',
     name: "Dev Bakery",
-    tagline: "New Year cakes, ₹21 off",
+    tagline: "Cakes & party items",
     isOpen: true,
     badge: "View Menu",
     image: "/black_forest_cake.webp",
@@ -489,7 +490,7 @@ export default function LandingPage() {
         return item.category === 'Fast Food' || item.category === 'Burgers & Rolls' || item.name.toLowerCase().includes('roll') || item.name.toLowerCase().includes('shawarma') || item.name.toLowerCase().includes('burger');
       }
       if (selectedMindCategory === 'cakes') {
-        return item.category === 'Party Special' || item.name.toLowerCase().includes('cake');
+        return ['Party Special', 'Party Items', 'Snacks'].includes(item.category) || item.name.toLowerCase().includes('cake');
       }
       if (selectedMindCategory === 'drinks') {
         return item.category === 'Drinks' || item.name.toLowerCase().includes('shake') || item.name.toLowerCase().includes('coke') || item.name.toLowerCase().includes('mojito');
@@ -652,6 +653,9 @@ export default function LandingPage() {
       {!searchQuery.trim() && (
         <ChristmasBanner onOrder={() => bestsellersRef.current?.scrollIntoView({ behavior: 'smooth' })} />
       )}
+
+      {/* Highlighted combos; hidden while Al Amin is closed or has them off. */}
+      {!searchQuery.trim() && <FeaturedCombos products={allProducts} onAdd={handleAddToCart} disabled={isClosed} />}
 
       {/* New Year offer on cakes. */}
       {!searchQuery.trim() && <NewYearCakeBanner />}

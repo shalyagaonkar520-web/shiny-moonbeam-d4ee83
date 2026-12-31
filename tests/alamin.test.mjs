@@ -16,7 +16,8 @@ check('IST day range', r.start === '2026-12-12T18:30:00.000Z' && r.end === '2026
 // Every hotel price refers to a real app dish, and is below the app price.
 const app = Object.fromEntries(Object.entries(JSON.parse(readFileSync('api/_catalog.json', 'utf8'))).map(([id, d]) => [id, d.price]));
 check('every hotel price maps to an app dish', Object.keys(AL_AMIN_HOTEL_PRICE).every((id) => id in app));
-check('hotel price is below app price for every dish', Object.entries(AL_AMIN_HOTEL_PRICE).every(([id, p]) => p < app[id]));
+// cb-10 is sold below cost at the owner's price.
+check('hotel price is below app price for every dish', Object.entries(AL_AMIN_HOTEL_PRICE).every(([id, p]) => id === 'alamin-cb-10' || p < app[id]));
 
 const order = (over) => ({ id: 'o1', orderGroupId: 'G1AAAA', hotelId: 'al_amin', orderStatus: 'NEW', deliveryCharge: 30, packagingFee: 0, items: [
   { id: 'alamin-br-5', name: 'Chicken Biryani Full', price: 179, quantity: 2 }, // hotel 150 x 2 = 300

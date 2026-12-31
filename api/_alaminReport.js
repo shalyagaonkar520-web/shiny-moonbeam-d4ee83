@@ -57,8 +57,9 @@ export const AL_AMIN_HOTEL_PRICE = {
   'alamin-ff-1': 40, // Masala Papad
   'alamin-ff-2': 70, // Shawarma
   'alamin-ff-3': 25, // Keema Pav
-  // Combos (src/data/combos.ts): the dishes above added up. Each combo sells
-  // for Rs 50 more than this.
+  // Combos (src/data/combos.ts): the dishes above added up. Combos 1-8 sell
+  // for Rs 50 more than this; 9 and 10 have the owner's own price (Rs 329), so
+  // 9 makes Rs 49 and 10 LOSES Rs 11.
   'alamin-cb-1': 230, // Full Chicken Biryani 150 + 1/2 Kabab 80
   'alamin-cb-2': 480, // 2 Full Chicken Biryani 300 + Lollipop 180
   'alamin-cb-3': 340, // CH Fried Rice 120 + CH Manchurian 220
@@ -67,6 +68,8 @@ export const AL_AMIN_HOTEL_PRICE = {
   'alamin-cb-6': 250, // Palak Paneer 170 + 4 Chapati 40 + Masala Papad 40
   'alamin-cb-7': 160, // Egg Biryani 120 + Masala Papad 40
   'alamin-cb-8': 270, // Kaju Masala 220 + 2 Butter Roti 40 + small Sprite 10
+  'alamin-cb-9': 280, // 2 x 1/2 Chicken Biryani 200 + 1/2 Kabab 80
+  'alamin-cb-10': 340, // 2 Veg Biryani 260 + Gobi Manchurian 80
 };
 
 export const AL_AMIN_HOTEL_ID = 'al_amin';

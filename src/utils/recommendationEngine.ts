@@ -1,4 +1,5 @@
 import { Product } from '../types';
+import { DEV_BAKERY_HOTEL_ID } from '../data/partyItems';
 import { MENU_ITEMS } from '../data/menuItems';
 
 // ─── CATEGORY GROUPS ───────────────────────────────────────────────────────
@@ -27,16 +28,16 @@ const CHAPATI_ID = 'rt-1';
 
 // Party items (defined inline since they come from partyItems.ts)
 const PARTY_SUGGESTION_ITEMS: Product[] = [
-  { id: CANDLE_ID, name: 'Spark Candle', price: 25, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1550995166-5c5dfa1f7cd7?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
-  { id: SPRAY_ID, name: 'Party Spray', price: 69, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1530103862676-de8892b12af6?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
-  { id: POPPER_ID, name: 'Party Popper', price: 99, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
-  { id: CAP_ID, name: 'Party Cap', price: 20, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1561569424-9b5cc04a5f60?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
-  { id: BALLOONS_ID, name: '5 Balloons Pack', price: 20, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1502086223501-7ea6ecd79368?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
+  { id: CANDLE_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: 'Spark Candle', price: 25, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1550995166-5c5dfa1f7cd7?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
+  { id: SPRAY_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: 'Party Spray', price: 69, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1530103862676-de8892b12af6?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
+  { id: POPPER_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: 'Party Popper', price: 99, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
+  { id: CAP_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: 'Party Cap', price: 20, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1561569424-9b5cc04a5f60?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
+  { id: BALLOONS_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: '5 Balloons Pack', price: 20, category: 'Party Items', type: 'food', image: 'https://images.unsplash.com/photo-1502086223501-7ea6ecd79368?w=800&q=80', description: 'Perfect for Birthday!', isVeg: true },
 ];
 
 const SNACK_SUGGESTION_ITEMS: Product[] = [
-  { id: VEG_PUFFS_ID, name: 'Veg Puffs', price: 25, category: 'Snacks', type: 'food', image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?w=800&q=80', description: 'Crispy and hot veg puffs.', isVeg: true },
-  { id: EGG_PUFFS_ID, name: 'Egg Puffs', price: 30, category: 'Snacks', type: 'food', image: 'https://images.unsplash.com/photo-1608039755401-742074f0548f?w=800&q=80', description: 'Delicious hot egg puffs.', isVeg: false },
+  { id: VEG_PUFFS_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: 'Veg Puffs', price: 25, category: 'Snacks', type: 'food', image: 'https://images.unsplash.com/photo-1628840042765-356cda07504e?w=800&q=80', description: 'Crispy and hot veg puffs.', isVeg: true },
+  { id: EGG_PUFFS_ID, hotelId: DEV_BAKERY_HOTEL_ID, name: 'Egg Puffs', price: 30, category: 'Snacks', type: 'food', image: 'https://images.unsplash.com/photo-1608039755401-742074f0548f?w=800&q=80', description: 'Delicious hot egg puffs.', isVeg: false },
 ];
 
 // ─── DRINK IDS ───────────────────────────────────────────────────────────────

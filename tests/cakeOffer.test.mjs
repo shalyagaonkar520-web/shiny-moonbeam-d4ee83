@@ -18,12 +18,14 @@ check('every cake is exactly Rs 21 off', all.every((c) => c.originalPrice - c.pr
 check('struck-through prices are the prices before the offer', all.every((c) => [380, 680, 200, 400].includes(c.originalPrice)));
 check('server catalog has the offer prices', all.every((c) => catalog[c.id]?.price === c.price));
 check('other party items are unchanged', m.PARTY_ITEMS.every((i) => !i.originalPrice) && m.PARTY_ITEMS[0].price === 69);
-check('party cakes belong to Dev Bakery in the app', party.every((c) => m.getItemHotel(c)?.id === 'dev-bakery'));
+check('cakes, party items and snacks belong to Dev Bakery in the app', [...party, ...m.PARTY_ITEMS, ...m.SNACKS].every((c) => m.getItemHotel(c)?.id === 'dev-bakery'));
 check('home cakes stay with Al Amin in the app', home.every((c) => m.getItemHotel(c)?.id === 'al_amin'));
 const order = async (c, price = c.price) => priceOrder({ items: [{ id: c.id, name: c.name, price, quantity: 1 }], location: { lat: 14.9651, lng: 74.7105 } });
 const a = await order(party[0]);
 check('server sends a party cake to Dev Bakery at Rs 359', a.groups[0].hotelId === 'dev-bakery' && a.groups[0].hotelName === 'Dev Bakery' && a.subtotal === 359);
 check('server sends a home cake to Al Amin at Rs 359', (await order(home[0])).groups[0].hotelId === 'al_amin');
+const spray = await order(m.PARTY_ITEMS[0]);
+check('server sends party items to Dev Bakery at the usual price', spray.groups[0].hotelId === 'dev-bakery' && spray.subtotal === 69);
 check('a cart from before the offer gets the lower price', (await order(party[0], 380)).subtotal === 359);
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('all passed');

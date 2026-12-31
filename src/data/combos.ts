@@ -19,7 +19,13 @@ export interface Combo {
 
 export const COMBO_CATEGORY = 'Combos';
 
+/** Shown in the highlighted strip on the home page. */
+export const FEATURED_COMBO_KEYS = ['cb-9', 'cb-10'];
+
 export const COMBOS: Combo[] = [
+  // Prices of these two are the owner's (31 Dec 2026), not cost + Rs 50.
+  { key: 'cb-9', name: 'Combo: 2 Chicken Biryani Half + Chicken Kabab (6 Pcs)', price: 329, originalPrice: 377, image: '/chicken_kabab_half.webp', description: 'Two half chicken biryanis with six pieces of kabab.', isVeg: false },
+  { key: 'cb-10', name: 'Combo: 2 Veg Biryani + Gobi Manchurian', price: 329, originalPrice: 387, image: '/gobi_manchurian.webp', description: 'Two veg biryanis with gobi manchurian.', isVeg: true },
   { key: 'cb-1', name: 'Combo: Chicken Biryani Full + Chicken Kabab (6 Pcs)', price: 280, originalPrice: 298, image: '/chicken_biryani_new.webp', description: 'A full chicken biryani with six pieces of kabab.', isVeg: false },
   { key: 'cb-2', name: 'Combo: 2 Chicken Biryani Full + Chicken Lollipop', price: 530, originalPrice: 567, image: '/chicken_lollipop.webp', description: 'Two full biryanis and a lollipop starter to share.', isVeg: false },
   { key: 'cb-3', name: 'Combo: Chicken Fried Rice + Chicken Manchurian', price: 390, originalPrice: 408, image: '/images/chicken-manchurian.webp', description: 'Fried rice with chicken manchurian.', isVeg: false },

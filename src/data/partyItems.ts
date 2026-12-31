@@ -4,7 +4,7 @@ import { Product } from '../types';
 // charged before the offer and is shown struck through. To end the offer, put
 // originalPrice back into price here and in menuItems.ts / hotelAlAminMenu.ts.
 //
-// Cakes are sold by Dev Bakery. The id is what the panel makes from the name
+// Cakes, party items and puffs are sold by Dev Bakery. The id is what the panel makes from the name
 // "Dev Bakery"; its hotels/ record must exist and be accepting orders.
 export const DEV_BAKERY_HOTEL_ID = 'dev-bakery';
 export const DEV_BAKERY_HOTEL_NAME = 'Dev Bakery';
@@ -36,14 +36,14 @@ export const NORMAL_CAKES: Product[] = [
 ];
 
 export const PARTY_ITEMS: Product[] = [
-  { id: 'party-1', name: 'Party Spray', price: 69, category: 'Party Items', type: 'food', image: '/party_spray.webp', description: 'Perfect for Birthday!', isVeg: true },
-  { id: 'party-2', name: 'Party Popper', price: 99, category: 'Party Items', type: 'food', image: '/party_popper.webp', description: 'Perfect for Birthday!', isVeg: true },
-  { id: 'party-3', name: 'Spark Candle', price: 25, category: 'Party Items', type: 'food', image: '/spark_candle.webp', description: 'Perfect for Birthday!', isVeg: true },
-  { id: 'party-4', name: 'Party Cap', price: 20, category: 'Party Items', type: 'food', image: '/party_cap.webp', description: 'Perfect for Birthday!', isVeg: true },
-  { id: 'party-5', name: '5 Balloons Pack', price: 20, category: 'Party Items', type: 'food', image: '/balloons_pack.webp', description: 'Perfect for Birthday!', isVeg: true },
+  { id: 'party-1', name: 'Party Spray', hotelId: DEV_BAKERY_HOTEL_ID, price: 69, category: 'Party Items', type: 'food', image: '/party_spray.webp', description: 'Perfect for Birthday!', isVeg: true },
+  { id: 'party-2', name: 'Party Popper', hotelId: DEV_BAKERY_HOTEL_ID, price: 99, category: 'Party Items', type: 'food', image: '/party_popper.webp', description: 'Perfect for Birthday!', isVeg: true },
+  { id: 'party-3', name: 'Spark Candle', hotelId: DEV_BAKERY_HOTEL_ID, price: 25, category: 'Party Items', type: 'food', image: '/spark_candle.webp', description: 'Perfect for Birthday!', isVeg: true },
+  { id: 'party-4', name: 'Party Cap', hotelId: DEV_BAKERY_HOTEL_ID, price: 20, category: 'Party Items', type: 'food', image: '/party_cap.webp', description: 'Perfect for Birthday!', isVeg: true },
+  { id: 'party-5', name: '5 Balloons Pack', hotelId: DEV_BAKERY_HOTEL_ID, price: 20, category: 'Party Items', type: 'food', image: '/balloons_pack.webp', description: 'Perfect for Birthday!', isVeg: true },
 ];
 
 export const SNACKS: Product[] = [
-  { id: 'snack-1', name: 'Veg Puffs', price: 25, category: 'Snacks', type: 'food', image: '/veg_puff.webp', description: 'Crispy and hot veg puffs.', isVeg: true },
-  { id: 'snack-2', name: 'Egg Puffs', price: 30, category: 'Snacks', type: 'food', image: '/egg_puff.webp', description: 'Delicious hot egg puffs.', isVeg: false },
+  { id: 'snack-1', name: 'Veg Puffs', hotelId: DEV_BAKERY_HOTEL_ID, price: 25, category: 'Snacks', type: 'food', image: '/veg_puff.webp', description: 'Crispy and hot veg puffs.', isVeg: true },
+  { id: 'snack-2', name: 'Egg Puffs', hotelId: DEV_BAKERY_HOTEL_ID, price: 30, category: 'Snacks', type: 'food', image: '/egg_puff.webp', description: 'Delicious hot egg puffs.', isVeg: false },
 ];

@@ -21,7 +21,7 @@ import { CHETANA_MENU, CHETANA_HOTEL_ID, CHETANA_HOTEL_NAME, CHATS_CATEGORY } fr
 import { ALAMEEN_VEG_CAFE_MENU, ALAMEEN_VEG_CAFE_HOTEL_ID, ALAMEEN_VEG_CAFE_HOTEL_NAME } from './alameenVegCafeMenu';
 import { MOIDIN_VADAPAV_MENU, MOIDIN_VADAPAV_HOTEL_ID, MOIDIN_VADAPAV_HOTEL_NAME } from './moidinVadapavMenu';
 
-import { ICE_CAKES, NORMAL_CAKES, DEV_BAKERY_HOTEL_ID, DEV_BAKERY_HOTEL_NAME } from './partyItems';
+import { ICE_CAKES, NORMAL_CAKES, PARTY_ITEMS, SNACKS, DEV_BAKERY_HOTEL_ID, DEV_BAKERY_HOTEL_NAME } from './partyItems';
 
 export interface PartnerHotelProduct extends Product {
   id: string;
@@ -203,7 +203,7 @@ function moidinVadapavItems(): PartnerHotelProduct[] {
 }
 
 function devBakeryItems(): PartnerHotelProduct[] {
-  return [...ICE_CAKES, ...NORMAL_CAKES].map((item) => ({
+  return [...NORMAL_CAKES, ...ICE_CAKES, ...PARTY_ITEMS, ...SNACKS].map((item) => ({
     ...item,
     id: item.id!,
     hotelId: DEV_BAKERY_HOTEL_ID,
