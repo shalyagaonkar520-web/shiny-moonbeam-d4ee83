@@ -503,7 +503,7 @@ export default function HotelAlAminMenuPage() {
                           </div>
 
                           <div className="mt-2.5 pt-2 border-t border-rose-100/60 flex items-center justify-between gap-1">
-                            <div className="flex items-baseline gap-0.5">
+                            <div className="flex flex-col leading-tight min-w-0">
                               <span className="text-base sm:text-lg font-black text-[#e11d48] tracking-tight">
                                 &#8377;{item.price}
                               </span>
