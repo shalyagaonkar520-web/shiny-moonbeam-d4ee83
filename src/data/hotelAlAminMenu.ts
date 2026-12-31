@@ -1,7 +1,11 @@
+import { COMBOS, COMBO_CATEGORY } from './combos';
+
 export interface AlAminMenuItem {
   id: string;
   name: string;
   price: number;
+  /** Price before an offer, shown struck through. */
+  originalPrice?: number;
   image: string;
   description: string;
   isVeg: boolean;
@@ -16,6 +20,10 @@ export interface AlAminMenuCategory {
 }
 
 export const HOTEL_AL_AMIN_MENU: AlAminMenuCategory[] = [
+  {
+    title: COMBO_CATEGORY,
+    items: COMBOS.map(({ key, ...combo }) => ({ ...combo, id: `alamin-${key}`, category: COMBO_CATEGORY })),
+  },
   {
     "title": "Fast Food",
     "items": [
@@ -815,7 +823,8 @@ export const HOTEL_AL_AMIN_MENU: AlAminMenuCategory[] = [
       {
         "id": "alamin-ck-1",
         "name": "Butterscotch Cake",
-        "price": 380,
+        "price": 359,
+        "originalPrice": 380,
         "image": "/images/butterscotch-cake.webp",
         "description": "Premium butterscotch crunch cake with rich caramel.",
         "isVeg": true,
@@ -826,7 +835,8 @@ export const HOTEL_AL_AMIN_MENU: AlAminMenuCategory[] = [
       {
         "id": "alamin-ck-2",
         "name": "Red Velvet Cake",
-        "price": 380,
+        "price": 359,
+        "originalPrice": 380,
         "image": "/images/red-velvet-cake.webp",
         "description": "Classic red velvet sponge with smooth cream cheese frosting.",
         "isVeg": true,
@@ -837,7 +847,8 @@ export const HOTEL_AL_AMIN_MENU: AlAminMenuCategory[] = [
       {
         "id": "alamin-ck-3",
         "name": "Black Forest Cake",
-        "price": 380,
+        "price": 359,
+        "originalPrice": 380,
         "image": "/images/black-forest-cake.webp",
         "description": "Rich chocolate sponge layered with fresh cream and cherries.",
         "isVeg": true,
@@ -848,7 +859,8 @@ export const HOTEL_AL_AMIN_MENU: AlAminMenuCategory[] = [
       {
         "id": "alamin-ck-4",
         "name": "Strawberry Cake",
-        "price": 380,
+        "price": 359,
+        "originalPrice": 380,
         "image": "/images/strawberry-cake.webp",
         "description": "Light sponge cake infused with fresh strawberry compote.",
         "isVeg": true,
@@ -859,7 +871,8 @@ export const HOTEL_AL_AMIN_MENU: AlAminMenuCategory[] = [
       {
         "id": "alamin-ck-5",
         "name": "Kiwi Cake",
-        "price": 380,
+        "price": 359,
+        "originalPrice": 380,
         "image": "/images/kiwi-cake.webp",
         "description": "Tangy and sweet kiwi glazed fresh cream cake.",
         "isVeg": true,

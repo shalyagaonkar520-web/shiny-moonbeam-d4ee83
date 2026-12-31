@@ -23,6 +23,7 @@ import { HOTEL_AL_AMIN_MENU, AlAminMenuItem } from '../data/hotelAlAminMenu';
 import { useSEO } from '../utils/seo';
 
 const CATEGORY_ICONS: Record<string, string> = {
+  'Combos': '🍱',
   'Fast Food': '🍟',
   'Biryani': '🍛',
   'Starters': '🍗',
@@ -93,6 +94,7 @@ export default function HotelAlAminMenuPage() {
       hotelId: 'al_amin',
       name: item.name,
       price: item.price,
+      ...(item.originalPrice ? { originalPrice: item.originalPrice } : {}),
       image: item.image,
       category: categoryTitle,
       type: 'food',
@@ -493,7 +495,7 @@ export default function HotelAlAminMenuPage() {
                         <div className="p-3 flex-1 flex flex-col justify-between">
                           <div>
                             <h4 
-                              className="text-xs sm:text-sm font-bold text-gray-900 leading-snug line-clamp-2 min-h-[2.4em]"
+                              className={`text-xs sm:text-sm font-bold text-gray-900 leading-snug ${category.title === 'Combos' ? 'line-clamp-4' : 'line-clamp-2'} min-h-[2.4em]`}
                               title={item.name}
                             >
                               {item.name}
@@ -505,6 +507,9 @@ export default function HotelAlAminMenuPage() {
                               <span className="text-base sm:text-lg font-black text-[#e11d48] tracking-tight">
                                 &#8377;{item.price}
                               </span>
+                              {(item.originalPrice ?? 0) > item.price && (
+                                <span className="text-[11px] text-gray-500 line-through">&#8377;{item.originalPrice}</span>
+                              )}
                             </div>
 
                             {/* ADD Button or Quantity Stepper */}

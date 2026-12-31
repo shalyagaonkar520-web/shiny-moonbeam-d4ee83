@@ -23,6 +23,7 @@ import { useSEO } from '../utils/seo';
 import DishImage from './DishImage';
 import { PARTNER_HOTEL_PRODUCTS } from '../data/partnerHotelItems';
 import AdUnit from './AdUnit';
+import NewYearCakeBanner from './NewYearCakeBanner';
 import { MOIDIN_VADAPAV_MENU } from '../data/moidinVadapavMenu';
 import { ALAMEEN_VEG_CAFE_MENU } from '../data/alameenVegCafeMenu';
 import { useDishOrderable } from '../store/dishAvailabilityStore';
@@ -130,6 +131,15 @@ const PARTNER_HOTELS_LIST = [
     hasCustomPhoto: true
   },
   {
+    id: 'dev-bakery',
+    name: "Dev Bakery",
+    tagline: "New Year cakes, ₹21 off",
+    isOpen: true,
+    badge: "View Menu",
+    image: "/black_forest_cake.webp",
+    hasCustomPhoto: true
+  },
+  {
     id: 'moidin_vadapav',
     name: "Moidin Vadapav",
     tagline: "Hot Bajjis, Vadas & Samosa",
@@ -140,9 +150,10 @@ const PARTNER_HOTELS_LIST = [
   }
 ];
 
-// Home row order (owner's choice, 2026-12-14): these five first, in this order,
+// Home row order (owner's choice, 2026-12-14; Dev Bakery put first for the New
+// Year cake offer, 2026-12-31): these first, in this order,
 // then the rest in the order they are listed above.
-const HOTEL_ROW_FIRST = ['moms_magic_kitchen', 'chetana-masalapuri-center', 'al_amin', 'alameen_veg_cafe', 'moidin_vadapav'];
+const HOTEL_ROW_FIRST = ['dev-bakery', 'moms_magic_kitchen', 'chetana-masalapuri-center', 'al_amin', 'alameen_veg_cafe', 'moidin_vadapav'];
 const PARTNER_HOTELS = [...PARTNER_HOTELS_LIST].sort((a, b) => {
   const ia = HOTEL_ROW_FIRST.indexOf(a.id), ib = HOTEL_ROW_FIRST.indexOf(b.id);
   return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
@@ -150,6 +161,11 @@ const PARTNER_HOTELS = [...PARTNER_HOTELS_LIST].sort((a, b) => {
 
 // "What's on your mind?" Circular Dish Plates (Matching user's reference photo)
 const WHATS_ON_YOUR_MIND = [
+  {
+    id: 'combos',
+    name: 'Combos',
+    image: '/roll_combo.webp'
+  },
   {
     id: 'chats',
     name: 'Chats',
@@ -267,6 +283,11 @@ export default function LandingPage() {
     ) : null;
 
   const handleHotelClick = (hotel: typeof PARTNER_HOTELS[0]) => {
+    if (hotel.id === 'dev-bakery') {
+      // Browsable while closed: the page says so and ordering is off there.
+      navigate('/hotel-dev-bakery');
+      return;
+    }
     if (!isHotelOpen(hotel.id)) {
       toast(hotel.name + ' is not taking orders right now.');
       return;
@@ -410,6 +431,7 @@ export default function LandingPage() {
 
   const CATEGORY_TABS = [
     'All',
+    'Combos',
     'Chats',
     'Biryani',
     'Fast Food',
@@ -447,6 +469,9 @@ export default function LandingPage() {
     if (selectedMindCategory) {
       if (selectedMindCategory === 'chats') {
         return item.category === 'Chats';
+      }
+      if (selectedMindCategory === 'combos') {
+        return item.category === 'Combos';
       }
       if (selectedMindCategory === 'biryani') {
         return item.category === 'Biryani' || item.name.toLowerCase().includes('biryani') || item.name.toLowerCase().includes('kushka');
@@ -627,6 +652,9 @@ export default function LandingPage() {
       {!searchQuery.trim() && (
         <ChristmasBanner onOrder={() => bestsellersRef.current?.scrollIntoView({ behavior: 'smooth' })} />
       )}
+
+      {/* New Year offer on cakes. */}
+      {!searchQuery.trim() && <NewYearCakeBanner />}
 
       {/* Announcements and banners published from the Super Admin. */}
       {!searchQuery.trim() && <LiveBanners />}
@@ -861,7 +889,7 @@ export default function LandingPage() {
                             </span>
                           </div>
 
-                          <h3 className="font-extrabold text-xs sm:text-[13px] text-gray-900 leading-snug line-clamp-2">
+                          <h3 className={`font-extrabold text-xs sm:text-[13px] text-gray-900 leading-snug ${product.category === 'Combos' ? 'line-clamp-4' : 'line-clamp-2'}`}>
                             {product.name}
                           </h3>
                         </div>
@@ -929,6 +957,8 @@ export default function LandingPage() {
                 className={`w-[130px] sm:w-[145px] rounded-2xl p-2.5 flex flex-col justify-between shrink-0 transition-all bg-white border ${
                   !liveOpen
                     ? 'border-gray-200 opacity-60 cursor-not-allowed grayscale'
+                    : hotel.id === 'dev-bakery'
+                    ? 'border-2 border-rose-400 bg-gradient-to-b from-rose-50 to-white shadow-md hover:shadow-lg cursor-pointer'
                     : hotel.id === GOLD_HOTEL_ID
                     ? 'border-2 border-amber-400 bg-gradient-to-b from-amber-50 to-white shadow-md shadow-amber-300/40 hover:shadow-lg cursor-pointer'
                     : hotel.isOpen
@@ -959,6 +989,12 @@ export default function LandingPage() {
                   {hotel.id === GOLD_HOTEL_ID && (
                     <span className="absolute top-1.5 left-1.5 text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full shadow-xs bg-gradient-to-r from-amber-300 via-yellow-400 to-amber-500 text-amber-950">
                       ★ Gold
+                    </span>
+                  )}
+
+                  {hotel.id === 'dev-bakery' && (
+                    <span className="absolute bottom-1.5 left-1.5 text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded-full shadow-xs bg-rose-600 text-white">
+                      New Year offer
                     </span>
                   )}
 
@@ -1250,7 +1286,7 @@ export default function LandingPage() {
                         </div>
 
                         {/* Title */}
-                        <h4 className="text-xs font-bold text-gray-900 line-clamp-2 leading-snug">
+                        <h4 className={`text-xs font-bold text-gray-900 ${product.category === 'Combos' ? 'line-clamp-4' : 'line-clamp-2'} leading-snug`}>
                           {product.name}
                         </h4>
                       </div>
@@ -1281,7 +1317,7 @@ export default function LandingPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-3 px-1 gap-2">
             <div className="flex items-center gap-2">
               <h3 className="text-gray-900 font-black text-base sm:text-lg tracking-tight">
-                {selectedMindCategory ? `${selectedMindCategory.replace('_', ' ').replace(/\w/g, (c) => c.toUpperCase())} dishes` : 'All dishes'}
+                {selectedMindCategory === 'combos' ? 'Combos' : selectedMindCategory ? `${selectedMindCategory.replace('_', ' ').replace(/\w/g, (c) => c.toUpperCase())} dishes` : 'All dishes'}
               </h3>
               <span className="text-xs font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
                 {filteredProducts.length} items
@@ -1471,7 +1507,7 @@ export default function LandingPage() {
                         </div>
 
                         {/* Title */}
-                        <h4 className="text-xs sm:text-[13px] font-bold text-gray-900 line-clamp-2 leading-snug">
+                        <h4 className={`text-xs sm:text-[13px] font-bold text-gray-900 ${product.category === 'Combos' ? 'line-clamp-4' : 'line-clamp-2'} leading-snug`}>
                           {product.name}
                         </h4>
                         

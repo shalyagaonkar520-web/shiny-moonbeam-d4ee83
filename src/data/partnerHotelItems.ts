@@ -21,6 +21,8 @@ import { CHETANA_MENU, CHETANA_HOTEL_ID, CHETANA_HOTEL_NAME, CHATS_CATEGORY } fr
 import { ALAMEEN_VEG_CAFE_MENU, ALAMEEN_VEG_CAFE_HOTEL_ID, ALAMEEN_VEG_CAFE_HOTEL_NAME } from './alameenVegCafeMenu';
 import { MOIDIN_VADAPAV_MENU, MOIDIN_VADAPAV_HOTEL_ID, MOIDIN_VADAPAV_HOTEL_NAME } from './moidinVadapavMenu';
 
+import { ICE_CAKES, NORMAL_CAKES, DEV_BAKERY_HOTEL_ID, DEV_BAKERY_HOTEL_NAME } from './partyItems';
+
 export interface PartnerHotelProduct extends Product {
   id: string;
   hotelId: string;
@@ -200,6 +202,17 @@ function moidinVadapavItems(): PartnerHotelProduct[] {
   );
 }
 
+function devBakeryItems(): PartnerHotelProduct[] {
+  return [...ICE_CAKES, ...NORMAL_CAKES].map((item) => ({
+    ...item,
+    id: item.id!,
+    hotelId: DEV_BAKERY_HOTEL_ID,
+    hotelName: DEV_BAKERY_HOTEL_NAME,
+    hotelPath: '/hotel-dev-bakery',
+    showHotelBadge: true,
+  }));
+}
+
 /**
  * Sankalpa first, then the remaining hotels -- the home page renders Al Amin's
  * own menu ahead of this list, giving the requested Al Amin -> Sankalpa -> rest
@@ -215,4 +228,5 @@ export const PARTNER_HOTEL_PRODUCTS: PartnerHotelProduct[] = [
   ...malabarItems(),
   ...alameenVegCafeItems(),
   ...moidinVadapavItems(),
+  ...devBakeryItems(),
 ];

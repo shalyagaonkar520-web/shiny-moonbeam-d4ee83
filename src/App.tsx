@@ -26,6 +26,7 @@ const MomsMagicKitchenMenuPage = lazy(() => import('./components/MomsMagicKitche
 const HotelSankalpaMenuPage = lazy(() => import('./components/HotelSankalpaMenuPage'));
 const HotelChetanaMenuPage = lazy(() => import('./components/HotelChetanaMenuPage'));
 const HotelAlameenVegCafeMenuPage = lazy(() => import('./components/HotelAlameenVegCafeMenuPage'));
+const HotelDevBakeryMenuPage = lazy(() => import('./components/HotelDevBakeryMenuPage'));
 const HotelMoidinVadapavMenuPage = lazy(() => import('./components/HotelMoidinVadapavMenuPage'));
 const YellapurFoodPage = lazy(() => import('./components/YellapurFoodPage'));
 import BottomNav from './components/BottomNav';
@@ -292,6 +293,7 @@ export default function App() {
                   <Route path="/hotel-sankalpa" element={<HotelSankalpaMenuPage />} />
                   <Route path="/hotel-chetana" element={<HotelChetanaMenuPage />} />
                   <Route path="/hotel-alameen-veg-cafe" element={<HotelAlameenVegCafeMenuPage />} />
+                  <Route path="/hotel-dev-bakery" element={<HotelDevBakeryMenuPage />} />
                   <Route path="/hotel-moidin-vadapav" element={<HotelMoidinVadapavMenuPage />} />
                   <Route path="/food-delivery-yellapur" element={<YellapurFoodPage />} />
                   <Route path="/biryani-yellapur" element={<YellapurFoodPage />} />

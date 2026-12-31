@@ -1,6 +1,8 @@
 import { Product } from '../types';
+import { COMBOS, COMBO_CATEGORY } from './combos';
 
 export const MENU_ITEMS: Product[] = [
+  ...COMBOS.map(({ key, ...combo }): Product => ({ ...combo, id: key, category: COMBO_CATEGORY, type: 'food' })),
   {
     "id": "ff-1",
     "name": "Masala Papad",
@@ -776,7 +778,8 @@ export const MENU_ITEMS: Product[] = [
   {
     "id": "ck-1",
     "name": "Butterscotch Cake",
-    "price": 380,
+    "price": 359,
+    "originalPrice": 380,
     "category": "Ice Cakes",
     "type": "food",
     "image": "/images/butterscotch-cake.webp",
@@ -787,7 +790,8 @@ export const MENU_ITEMS: Product[] = [
   {
     "id": "ck-2",
     "name": "Red Velvet Cake",
-    "price": 380,
+    "price": 359,
+    "originalPrice": 380,
     "category": "Ice Cakes",
     "type": "food",
     "image": "/images/red-velvet-cake.webp",
@@ -798,7 +802,8 @@ export const MENU_ITEMS: Product[] = [
   {
     "id": "ck-3",
     "name": "Black Forest Cake",
-    "price": 380,
+    "price": 359,
+    "originalPrice": 380,
     "category": "Ice Cakes",
     "type": "food",
     "image": "/images/black-forest-cake.webp",
@@ -809,7 +814,8 @@ export const MENU_ITEMS: Product[] = [
   {
     "id": "ck-4",
     "name": "Strawberry Cake",
-    "price": 380,
+    "price": 359,
+    "originalPrice": 380,
     "category": "Ice Cakes",
     "type": "food",
     "image": "/images/strawberry-cake.webp",
@@ -820,7 +826,8 @@ export const MENU_ITEMS: Product[] = [
   {
     "id": "ck-5",
     "name": "Kiwi Cake",
-    "price": 380,
+    "price": 359,
+    "originalPrice": 380,
     "category": "Ice Cakes",
     "type": "food",
     "image": "/images/kiwi-cake.webp",
@@ -830,9 +837,10 @@ export const MENU_ITEMS: Product[] = [
   }
 ];
 
-export const CATEGORIES = ['Fast Food', 'Rice & Noodles', 'Biryani', 'Starters', 'Mutton', 'Veg/Gravy', 'Roti', 'Soups', 'Drinks', 'Ice Cakes'];
+export const CATEGORIES = [COMBO_CATEGORY, 'Fast Food', 'Rice & Noodles', 'Biryani', 'Starters', 'Mutton', 'Veg/Gravy', 'Roti', 'Soups', 'Drinks', 'Ice Cakes'];
 
 export const CATEGORY_ICONS: Record<string, { icon: string, bg: string }> = {
+  'Combos': { icon: '🍱', bg: 'from-amber-500/20 to-rose-500/20' },
   'Fast Food': { icon: '🍟', bg: 'from-orange-500/20 to-amber-600/20' },
   'Rice & Noodles': { icon: '🍜', bg: 'from-yellow-400/20 to-amber-500/20' },
   'Biryani': { icon: '🍛', bg: 'from-emerald-500/20 to-teal-600/20' },

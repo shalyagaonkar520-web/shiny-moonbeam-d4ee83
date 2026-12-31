@@ -25,6 +25,7 @@ const HOTELS = [
   { id: 'sankalpa', name: 'Hotel Sankalpa', prefix: 'sankalpa-', match: ['Hotel Sankalpa'] },
   { id: 'chetana-masalapuri-center', name: 'Chetana Masalapuri Center', prefix: 'chetana-', match: ['Chetana Masalapuri Center'] },
   { id: 'alameen_veg_cafe', name: 'Alameen Veg Cafe', prefix: 'alameen-', match: ['Alameen Veg Cafe'] },
+  { id: 'dev-bakery', name: 'Dev Bakery', prefix: 'dev-bakery-', match: ['Dev Bakery'] },
   { id: 'moidin_vadapav', name: 'Moidin Vadapav', prefix: 'moidin-', match: ['Moidin Vadapav'] },
 ];
 // `id` is deliberately not renamed with the rest of the rebrand: it is written
@@ -37,7 +38,7 @@ const OWN_KITCHEN = { id: 'moms-magic', name: 'Minto Kitchen' };
 // same dishes, same prices. They are dispatched to Al Amin, not to the
 // Moms Magic Kitchen record that the unassigned "Minto Kitchen" shares.
 // Same rule as src/utils/orderHotels.ts.
-const GENERIC_FOOD_ID = /^(ff|rn|br|mt|st|vg|rt|sp|dr|ck)-\d+$/;
+const GENERIC_FOOD_ID = /^(ff|rn|br|mt|st|vg|rt|sp|dr|ck|cb)-\d+$/;
 const AL_AMIN_DISHES = new Set(
   Object.values(CATALOG).filter((v) => v.hotelId === 'al_amin').map((v) => `${String(v.name).toLowerCase()}|${v.price}`)
 );

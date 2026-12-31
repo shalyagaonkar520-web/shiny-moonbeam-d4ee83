@@ -14,9 +14,7 @@ const r = istDayRange(KEY);
 check('IST day range', r.start === '2026-12-12T18:30:00.000Z' && r.end === '2026-12-13T18:30:00.000Z');
 
 // Every hotel price refers to a real app dish, and is below the app price.
-const menu = readFileSync('src/data/hotelAlAminMenu.ts', 'utf8');
-const app = {};
-for (const m of menu.matchAll(/"id": "([^"]+)",\s*"name": "[^"]+",\s*"price": (\d+)/g)) app[m[1]] = Number(m[2]);
+const app = Object.fromEntries(Object.entries(JSON.parse(readFileSync('api/_catalog.json', 'utf8'))).map(([id, d]) => [id, d.price]));
 check('every hotel price maps to an app dish', Object.keys(AL_AMIN_HOTEL_PRICE).every((id) => id in app));
 check('hotel price is below app price for every dish', Object.entries(AL_AMIN_HOTEL_PRICE).every(([id, p]) => p < app[id]));
 

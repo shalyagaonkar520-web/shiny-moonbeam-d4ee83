@@ -29,6 +29,8 @@ export const PARTNER_HOTELS: PartnerHotel[] = [
   // hotels/ record with this id in the panel, like any kitchen.
   { id: 'chetana-masalapuri-center', name: 'Chetana Masalapuri Center', idPrefix: 'chetana-', descriptionMatch: ['Chetana Masalapuri Center'] },
   { id: 'alameen_veg_cafe', name: 'Alameen Veg Cafe', idPrefix: 'alameen-', descriptionMatch: ['Alameen Veg Cafe'] },
+  // Cakes carry hotelId 'dev-bakery' (src/data/partyItems.ts).
+  { id: 'dev-bakery', name: 'Dev Bakery', idPrefix: 'dev-bakery-', descriptionMatch: ['Dev Bakery'] },
   { id: 'moidin_vadapav', name: 'Moidin Vadapav', idPrefix: 'moidin-', descriptionMatch: ['Moidin Vadapav'] },
 ];
 
@@ -43,7 +45,7 @@ type AnyItem = {
 // menu: same dishes, same prices. Those dishes are cooked and dispatched by
 // Al Amin, not by the Moms Magic Kitchen panel record. Same rule on the server
 // (api/_pricing.js).
-const GENERIC_FOOD_ID = /^(ff|rn|br|mt|st|vg|rt|sp|dr|ck)-\d+$/;
+const GENERIC_FOOD_ID = /^(ff|rn|br|mt|st|vg|rt|sp|dr|ck|cb)-\d+$/;
 const AL_AMIN_DISHES = new Set(
   HOTEL_AL_AMIN_MENU.flatMap((c) => c.items.map((i) => `${i.name.toLowerCase()}|${i.price}`))
 );

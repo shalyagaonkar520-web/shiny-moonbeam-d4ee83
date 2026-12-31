@@ -196,8 +196,7 @@ export default function BulkOrderPage() {
                       />
                       <div className="absolute top-2 left-2">
                         <span className="bg-white/95 backdrop-blur-md text-[#e11d48] border border-rose-200/80 text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full shadow-2xs">
-                          {activeCategory === 'Normal' ? 'Regular' :
-                           activeCategory === 'Ice Cake' ? 'Ice Cake' :
+                          {activeCategory === 'Normal' || activeCategory === 'Ice Cake' ? 'Dev Bakery' :
                            activeCategory === 'Party Items' ? 'Celebration' : 'Snack'}
                         </span>
                       </div>

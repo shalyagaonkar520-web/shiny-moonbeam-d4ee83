@@ -30,6 +30,12 @@ const ID_ALIASES: Record<string, string> = {
   moms_magic_kitchen: 'moms-magic',
 };
 
+/**
+ * Shops added here before their panel record exists. The server refuses orders
+ * for a shop with no record, so these stay closed until the panel has one.
+ */
+const CLOSED_UNTIL_IN_PANEL = new Set(['dev-bakery']);
+
 function panelId(storefrontId: string): string {
   return ID_ALIASES[storefrontId] || storefrontId;
 }
@@ -74,7 +80,7 @@ export const useLiveHotelStore = create<LiveHotelStore>((set, get) => ({
     // is still refused by the backend if the hotel really is closed.
     if (!loaded) return true;
     const status = statuses[panelId(storefrontId)];
-    if (!status) return true;
+    if (!status) return !CLOSED_UNTIL_IN_PANEL.has(storefrontId);
     return status.active && status.acceptingOrders;
   },
 }));

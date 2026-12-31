@@ -29,4 +29,4 @@ console.log(await api('setWebhook', {
   secret_token: secret,
   allowed_updates: ['message', 'callback_query'],
 }));
-console.log(await api('setMyCommands', { commands: [{ command: 'alamin', description: 'Hotel Al Amin price difference and total' }] }));
+console.log(await api('setMyCommands', { commands: [{ command: 'alamin', description: 'Hotel Al Amin daily total' }] }));
