@@ -1,7 +1,7 @@
-// Telegram /alamin: price difference, delivery, extra charges, taxes and the
-// total, each separate; only the configured chat may use it.
+// Telegram /alamin: the day's dishes at the hotel's own price and their total,
+// with no app charges; only the configured chat may use it.
 import { readFileSync } from 'node:fs';
-import { computeAlAmin, formatReport, handleUpdate, istDateKey, istDayRange, AL_AMIN_HOTEL_PRICE, dayKeyboard } from '../api/_alaminReport.js';
+import { computeAlAmin, hotelPriceOf, formatReport, handleUpdate, istDateKey, istDayRange, AL_AMIN_HOTEL_PRICE, dayKeyboard } from '../api/_alaminReport.js';
 
 let failed = 0;
 const check = (name, ok) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}`); if (!ok) failed++; };
@@ -21,29 +21,33 @@ check('every hotel price maps to an app dish', Object.keys(AL_AMIN_HOTEL_PRICE).
 check('hotel price is below app price for every dish', Object.entries(AL_AMIN_HOTEL_PRICE).every(([id, p]) => p < app[id]));
 
 const order = (over) => ({ id: 'o1', orderGroupId: 'G1AAAA', hotelId: 'al_amin', orderStatus: 'NEW', deliveryCharge: 30, packagingFee: 0, items: [
-  { id: 'alamin-br-5', name: 'Chicken Biryani Full', price: 179, quantity: 2 }, // diff (179-150)*2 = 58
-  { id: 'alamin-ff-2', name: 'Shawarma', price: 99, quantity: 1 },              // diff 29
+  { id: 'alamin-br-5', name: 'Chicken Biryani Full', price: 179, quantity: 2 }, // hotel 150 x 2 = 300
+  { id: 'alamin-ff-2', name: 'Shawarma', price: 99, quantity: 1 },              // hotel 70
 ], ...over });
 
 const day = computeAlAmin([
   order({}),
   order({ id: 'o2', orderGroupId: 'G2BBBB', deliveryCharge: 0, packagingFee: 10, items: [{ id: 'alamin-ck-1', name: 'Butterscotch Cake', price: 380, quantity: 1 }] }), // no hotel price
+  order({ id: 'o6', orderGroupId: 'G6CCCC', items: [{ id: 'br-5', name: 'Chicken Biryani Full', price: 179, quantity: 1 }] }), // home page id
   order({ id: 'o3', hotelId: 'mumtaz' }),               // other hotel: ignored
   order({ id: 'o4', orderStatus: 'CANCELLED' }),        // cancelled: ignored
   order({ id: 'o5', orderStatus: 'AWAITING_PAYMENT' }), // unpaid: ignored
 ]);
-check('2 Al Amin orders counted', day.orders === 2);
-check('price difference excludes delivery, extra and tax', day.priceDifference === 87);
-check('delivery separate', day.delivery === 30);
-check('extra charges separate', day.extra === 10);
-check('taxes separate (none charged)', day.taxes === 0);
-check('total = difference + delivery + extra + taxes', day.total === 87 + 30 + 10 + 0);
-check('dish without a hotel price is listed', day.unpriced.length === 1 && day.unpriced[0].name === 'Butterscotch Cake');
-check('a stored taxAmount is added to taxes and the total', computeAlAmin([order({ taxAmount: 5 })]).total === 87 + 30 + 5);
+check('3 Al Amin orders counted', day.orders === 3);
+check('total is hotel prices only (150x3 + 70)', day.total === 520);
+check('home page and hotel page ids are one dish', day.dishes.length === 2 && day.dishes[0].qty === 3 && day.dishes[0].amount === 450);
+check('dish without a hotel price is listed, not totalled', day.unpriced.length === 1 && day.unpriced[0].name === 'Butterscotch Cake');
+const catalog = JSON.parse(readFileSync('api/_catalog.json', 'utf8'));
+check('every priced dish has the same price under its home page id', Object.entries(AL_AMIN_HOTEL_PRICE).every(([id, p]) => {
+  const twin = id.replace('alamin-', '');
+  return catalog[twin]?.name === catalog[id].name && hotelPriceOf(twin) === p && hotelPriceOf(id) === p;
+}));
+check('an unknown id has no price', hotelPriceOf('mumtaz-x') === undefined && hotelPriceOf(undefined) === undefined);
 
 const text = formatReport(day, KEY, NOW);
 check('report is headed Today with a calendar date', text.includes('Today, Sun 13 Dec 2026'));
-check('report shows every line', ['price difference', 'Delivery charges', 'Extra charges', 'Taxes', 'TOTAL: ₹127'].every((s) => text.includes(s)));
+check('report shows dishes and the total', text.includes('Chicken Biryani Full: 3 × ₹150 = <b>₹450</b>') && text.includes('TOTAL: ₹520'));
+check('report shows no app price or charge', !/deliver|extra|tax|difference|app price|179|₹30\b/i.test(text));
 check('yesterday label', formatReport(day, '2026-12-12', NOW).includes('Yesterday, Sat 12 Dec 2026'));
 check('empty day says so', formatReport(computeAlAmin([]), KEY, NOW).includes('No Al Amin orders'));
 check('keyboard has today + 6 earlier days', dayKeyboard(NOW).inline_keyboard.flat().length === 7 && dayKeyboard(NOW).inline_keyboard[0][0].callback_data === 'al:2026-12-13');

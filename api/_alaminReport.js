@@ -1,23 +1,18 @@
-// Hotel Al Amin money report for the Telegram bot's /alamin command.
+// Hotel Al Amin daily account (lekka) for the Telegram bot's /alamin command.
 //
-// For one day (IST) it adds up, over the Al Amin orders:
-//   price difference = (app price - hotel's own price) x quantity
-//   delivery charges, extra charges (packaging) and taxes, each on its own line
-//   TOTAL = price difference + delivery + extra charges + taxes
-// The price difference deliberately leaves delivery, extra charges and taxes
-// out; they are only added in the TOTAL line.
-//
-// The app charges no platform fee and no tax (see Checkout.tsx), so "taxes"
-// is always 0 today. It is read from the order (`taxAmount`, if one is ever
-// stored) so the line starts working the day a tax is introduced.
+// For one day (IST) it lists every Al Amin dish ordered, at the hotel's own
+// price, and the total to pay the hotel:
+//   TOTAL = sum of (hotel's own price x quantity)
+// App prices, delivery, packaging and other app charges are never shown, so
+// the message can be forwarded to the hotel as it is.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const IST_MS = 5.5 * 60 * 60 * 1000;
 
 // What the hotel charges Minto per dish ("Getting Price" on the hotel's own
 // price list photo), keyed by the app's menu id (src/data/hotelAlAminMenu.ts).
-// A dish that is on the app but not on the photo has no entry: it is counted
-// in the report as "no hotel price" and left out of the difference.
+// A dish that is on the app but not on the photo has no entry: the report
+// lists it as "price not on list" and leaves it out of the total.
 export const AL_AMIN_HOTEL_PRICE = {
   'alamin-br-1': 70, // Khuska (Full)
   'alamin-br-2': 120, // Egg Biryani
@@ -90,34 +85,41 @@ export function countsAsOrder(o) {
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 /**
+ * The hotel's own price for an order line, or undefined. The home page sells
+ * the same dishes under the id without "alamin-" (br-5 = alamin-br-5), and
+ * orders keep whichever id the customer added.
+ */
+export function hotelPriceOf(id) {
+  const key = String(id || '');
+  return AL_AMIN_HOTEL_PRICE[key] ?? AL_AMIN_HOTEL_PRICE[`alamin-${key}`];
+}
+
+/**
  * @param {any[]} orders order documents (any hotel)
- * @returns the day's Al Amin figures
+ * @returns the day's Al Amin dishes at the hotel's price, and their total
  */
 export function computeAlAmin(orders) {
   const mine = orders.filter((o) => o && o.hotelId === AL_AMIN_HOTEL_ID && countsAsOrder(o));
-  let priceDifference = 0, delivery = 0, extra = 0, taxes = 0;
-  const unpriced = new Map();
-  const perOrder = mine.map((o) => {
-    let diff = 0;
+  const priced = new Map(), unpriced = new Map();
+  for (const o of mine) {
     for (const line of Array.isArray(o.items) ? o.items : []) {
       const qty = Math.max(1, num(line.quantity ?? line.finalQuantity) || 1);
-      const hotelPrice = AL_AMIN_HOTEL_PRICE[line.id];
-      if (hotelPrice === undefined) {
-        unpriced.set(line.name || line.id, (unpriced.get(line.name || line.id) || 0) + qty);
-        continue;
-      }
-      diff += (num(line.price) - hotelPrice) * qty;
+      const name = String(line.name || line.id);
+      const rate = hotelPriceOf(line.id);
+      const into = rate === undefined ? unpriced : priced;
+      // Same dish from the home page and the hotel page is one line.
+      const key = String(line.id || name).replace(/^alamin-/, '');
+      const row = into.get(key) || { name, rate, qty: 0 };
+      row.qty += qty;
+      into.set(key, row);
     }
-    const d = num(o.deliveryCharge), e = num(o.packagingFee), t = num(o.taxAmount);
-    priceDifference += diff; delivery += d; extra += e; taxes += t;
-    return { id: o.orderGroupId || o.id, diff, delivery: d, extra: e, taxes: t, total: diff + d + e + t };
-  });
+  }
+  const dishes = [...priced.values()].map((d) => ({ ...d, amount: d.rate * d.qty })).sort((x, y) => y.amount - x.amount);
   return {
     orders: mine.length,
-    priceDifference, delivery, extra, taxes,
-    total: priceDifference + delivery + extra + taxes,
-    perOrder,
-    unpriced: [...unpriced].map(([name, qty]) => ({ name, qty })),
+    dishes,
+    total: dishes.reduce((sum, d) => sum + d.amount, 0),
+    unpriced: [...unpriced.values()].map(({ name, qty }) => ({ name, qty })),
   };
 }
 
@@ -147,27 +149,11 @@ export function formatReport(r, dateKey, now = new Date()) {
   if (r.orders === 0) {
     lines.push('No Al Amin orders on this day.');
   } else {
-    lines.push(
-      `Hotel price difference: <b>${rs(r.priceDifference)}</b>`,
-      '<i>(app price − hotel price)</i>',
-      `Delivery charges: <b>${rs(r.delivery)}</b>`,
-      `Extra charges: <b>${rs(r.extra)}</b>`,
-      `Taxes: <b>${rs(r.taxes)}</b>`,
-      '━━━━━━━━━━━━',
-      `<b>TOTAL: ${rs(r.total)}</b>`,
-      '<i>= difference + delivery + extra + taxes</i>',
-    );
-    const shown = r.perOrder.slice(0, 8);
-    if (shown.length) {
-      lines.push('', '<b>Orders</b>');
-      for (const o of shown) {
-        lines.push(`• #${esc(String(o.id).slice(-6))}: diff ${rs(o.diff)} + del ${rs(o.delivery)} + extra ${rs(o.extra)} + tax ${rs(o.taxes)} = <b>${rs(o.total)}</b>`);
-      }
-      if (r.perOrder.length > shown.length) lines.push(`…and ${r.perOrder.length - shown.length} more`);
-    }
+    for (const d of r.dishes) lines.push(`${esc(d.name)}: ${d.qty} × ${rs(d.rate)} = <b>${rs(d.amount)}</b>`);
+    lines.push('━━━━━━━━━━━━', `<b>TOTAL: ${rs(r.total)}</b>`);
     if (r.unpriced.length) {
-      lines.push('', '⚠️ <b>No hotel price on file</b> (left out of the difference):');
-      lines.push(r.unpriced.slice(0, 10).map((u) => `${esc(u.name)} ×${u.qty}`).join(', '));
+      lines.push('', '⚠️ <b>Price not on list, NOT added to the total:</b>');
+      for (const u of r.unpriced) lines.push(`${esc(u.name)} × ${u.qty}`);
     }
   }
   return lines.join('\n').slice(0, 4000);
