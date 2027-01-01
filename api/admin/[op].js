@@ -10,10 +10,11 @@ import refund from '../_admin/refund.js';
 import health from '../_admin/health.js';
 import setPassword from '../_admin/set-password.js';
 import telegram from '../_admin/telegram.js';
+import dailyReport from '../_admin/daily-report.js';
 import catalog from '../_admin/catalog.js';
 import { panelCors } from '../_staffAuth.js';
 
-const HANDLERS = { refund, health, 'set-password': setPassword, telegram, catalog };
+const HANDLERS = { refund, health, 'set-password': setPassword, telegram, 'daily-report': dailyReport, catalog };
 
 export default async function handler(req, res) {
   const op = HANDLERS[String(req.query?.op || '')];
