@@ -6,7 +6,10 @@
 const URL = 'https://integrate.api.nvidia.com/v1/chat/completions';
 // The first that answers is used. NVIDIA retires models, so this is a list;
 // NVIDIA_MODEL puts another one in front.
-const MODELS = ['z-ai/glm-5.3-flash', 'qwen/qwen4-35b-a3b', 'nvidia/nemotron-3.5-lightning-30b-a3b'];
+const MODELS = ['qwen/qwen4-35b-a3b', 'nvidia/nemotron-3.5-lightning-30b-a3b', 'z-ai/glm-5.3-flash'];
+
+/** The key alone, when quotes or a stray letter were pasted with it. */
+export const cleanKey = (v) => /nvapi-[\w-]{64}/.exec(String(v || ''))?.[0] || String(v || '').trim();
 
 /** The last complete {...} in a reply that may also hold thinking or a code fence. */
 export function jsonIn(text) {
@@ -34,7 +37,7 @@ export async function askModel(system, user, { key = process.env.NVIDIA_API_KEY,
     try {
       const r = await fetchFn(URL, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${key.trim()}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${cleanKey(key)}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model, temperature: 0, max_tokens: 2500, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
         signal: AbortSignal.timeout(timeoutMs),
       });

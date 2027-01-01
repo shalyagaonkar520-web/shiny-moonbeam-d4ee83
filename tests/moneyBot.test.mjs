@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { computeMoney } from '../api/_hotelAccounts.js';
 import { handleMoney } from '../api/_moneyBot.js';
-import { jsonIn, askModel } from '../api/_ai.js';
+import { jsonIn, askModel, cleanKey } from '../api/_ai.js';
 import { sendDaily } from '../api/_admin/daily-report.js';
 
 let n = 0;
@@ -164,6 +164,8 @@ await test('AI down: says so and changes nothing', async () => {
 await test('reads JSON out of thinking and code fences; falls to the next model', async () => {
   assert.deepEqual(jsonIn('<think>{"a":1}</think>```json\n{"b":"}"}\n```'), { b: '}' });
   assert.equal(jsonIn('no'), null);
+  const k = 'nvapi-' + 'aB3_'.repeat(16);
+  assert.equal(cleanKey(`"${k}"`), k); assert.equal(cleanKey(k + 'A'), k); assert.equal(cleanKey(' other '), 'other');
   let i = 0;
   const fetchFn = async () => (i++ ? { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"ok":true}' } }] }) } : { ok: false, status: 404 });
   assert.deepEqual(await askModel('s', 'u', { key: 'k', fetchFn }), { ok: true });
