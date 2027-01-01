@@ -79,7 +79,7 @@ ${hotels}
 {"intent": "report" | "orders" | "duplicates" | "changes" | "change" | "help" | "chat" | "none",
  "day": "YYYY-MM-DD", "dayTo": "YYYY-MM-DD" or null, "fromTime": "HH:MM" or null, "toTime": "HH:MM" or null,
  "changes": [{"type": "exclude" | "move" | "pay" | "rate" | "extra", "order": "3", "hotel": "hotel id" or null, "amount": number or null, "dish": string or null, "rate": number or null, "cause": "duplicate" | "cancelled" | "other", "reason": string or null}],
- "question": string or null, "reply": string or null}
+ "question": string or null, "reply": string or null, "lang": "kn" if the message is in Kannada in any script, else "other"}
 
 intent:
 - report: asks about sales, gross, income, profit, what to pay hotels. "till now" or no time means the whole day. "between 1 and 4" means 13:00 to 16:00, because orders come from noon to 11 at night.

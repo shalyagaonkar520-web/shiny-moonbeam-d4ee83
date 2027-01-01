@@ -10,10 +10,12 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { adminDb } from '../_firebaseAdmin.js';
-import { handleUpdate, istDayRange } from '../_alaminReport.js';
+import { handleUpdate, istDayRange, istDateKey } from '../_alaminReport.js';
 import { handleMoney, hotelText } from '../_moneyBot.js';
 import { moneyStore } from '../_moneyStore.js';
 import { askModel } from '../_ai.js';
+import { hear, MAX_SECONDS } from '../_voice.js';
+import { HOTEL_NAMES } from '../_hotelAccounts.js';
 
 /** The chat that sees sales and profit. */
 export const moneyChat = () => String(process.env.TELEGRAM_OWNER_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '').trim();
@@ -47,6 +49,27 @@ export async function call(method, payload) {
   return (await res.json()).result ?? true;
 }
 
+/** What was said in a voice note, or a sentence saying why it could not be heard. */
+async function listen(voice, names) {
+  if (voice.duration > MAX_SECONDS) return { problem: `ದಯವಿಟ್ಟು ${MAX_SECONDS} ಸೆಕೆಂಡ್‌ಗಿಂತ ಚಿಕ್ಕ ವಾಯ್ಸ್ ಕಳಿಸಿ. (Please keep it under ${MAX_SECONDS} seconds.)` };
+  try {
+    if (!process.env.SARVAM_API_KEY) throw Object.assign(new Error('no key'), { code: 'NO_KEY' });
+    const file = await call('getFile', { file_id: voice.file_id });
+    if (!file?.file_path) throw new Error('telegram gave no file');
+    const r = await fetch(`https://api.telegram.org/file/bot${process.env.TELEGRAM_BOT_TOKEN}/${file.file_path}`, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error(`telegram file ${r.status}`);
+    const text = await hear(await r.arrayBuffer(), { names });
+    return text ? { text } : { problem: 'ಏನೂ ಕೇಳಿಸಲಿಲ್ಲ, ಮತ್ತೆ ಹೇಳಿ. (I could not hear anything.)' };
+  } catch (err) {
+    console.error('voice failed', err.message);
+    return { problem: {
+      NO_KEY: 'ನಾನು ಇನ್ನೂ ವಾಯ್ಸ್ ಕೇಳಲಾರೆ. (Voice needs SARVAM_API_KEY in Vercel.)',
+      BAD_KEY: 'ವಾಯ್ಸ್ ಕೀ ಸರಿಯಿಲ್ಲ. (Sarvam did not accept SARVAM_API_KEY.)',
+      NO_CREDIT: 'Sarvam ಹಣ ಮುಗಿದಿದೆ. (Sarvam has no credit left.)',
+    }[err.code] || 'ವಾಯ್ಸ್ ಕೇಳಲು ಆಗಲಿಲ್ಲ, ಮತ್ತೆ ಕಳಿಸಿ. (I could not read that voice message.)' };
+  }
+}
+
 /** The reply to /status: what works and what still needs setting up. */
 async function status() {
   const me = await call('getMe', {});
@@ -58,6 +81,7 @@ async function status() {
     '<b>Bot check</b>',
     'Orders and accounts: ✅ connected',
     `AI: ${ai}`,
+    `Voice messages: ${process.env.SARVAM_API_KEY ? '✅ key added' : '❌ SARVAM_API_KEY is not set in Vercel'}`,
     `Reading your messages: ${!group || me?.can_read_all_group_messages ? '✅ yes' : '⚠️ only if the bot is an admin of this group'}`,
     `Sales are shown to: ${group ? 'everyone in this group' : 'this private chat only'}`,
     `Nightly report: ✅ after 10 PM`,
@@ -92,7 +116,17 @@ export default async function telegram(req, res) {
       await call('sendMessage', { chat_id: from.chat.id, text: `Hi! This chat is not connected to Minto yet, so I cannot show anything here.\n\nIf you are the owner, add TELEGRAM_OWNER_CHAT_ID = ${from.chat.id} in Vercel.` });
       return res.status(200).json({ ok: true });
     }
-    if (!(await handleMoney(req.body, { chatId: allowed || moneyChat(), call, db, ask: askModel, status, now }))) {
+    const voice = req.body?.message?.voice || req.body?.message?.audio;
+    if (voice && allowed) {
+      await call('sendChatAction', { chat_id: allowed, action: 'typing' });
+      const today = istDayRange(istDateKey(now));
+      const sold = (await db.orders(today.start, today.end)).flatMap((o) => (o.items || []).map((i) => i.name));
+      const heard = await listen(voice, [...Object.values(HOTEL_NAMES), ...sold]);
+      if (heard.problem) { await call('sendMessage', { chat_id: allowed, text: heard.problem }); return res.status(200).json({ ok: true }); }
+      // A spoken word must never run as a command.
+      req.body.message.text = heard.text.replace(/^\/+/, '');
+    }
+    if (!(await handleMoney(req.body, { spoken: !!voice, chatId: allowed || moneyChat(), call, db, ask: askModel, status, now }))) {
       await handleUpdate(req.body, { chatId: allowed || process.env.TELEGRAM_CHAT_ID, call, report: async (day) => {
         const { start, end } = istDayRange(day);
         const [orders, fixes, rates, saved] = await Promise.all([db.orders(start, end), db.fixes(day, day), db.rates(), db.savedDays(day, day)]);

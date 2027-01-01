@@ -13,6 +13,8 @@
 import { istDateKey, istDayRange, calendarLabel, isValidDateKey } from './_alaminReport.js';
 import { computeMoney, applyFixes, isReal, orderTotal, qtyOf, foodAt, ratesFor, slugOf, HOTEL_NAMES, hotelDay, withPrice } from './_hotelAccounts.js';
 import { systemPrompt } from './_ai.js';
+import { isKannada, plainDigits } from './_voice.js';
+import { kannada, kannadaButtons } from './_kannada.js';
 
 const DAY_MS = 86400000;
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -170,8 +172,10 @@ export async function handleMoney(update, deps) {
   const msg = update?.message;
   const cb = update?.callback_query;
   const chat = String(msg?.chat?.id ?? cb?.message?.chat?.id ?? '');
-  const text = String(msg?.text || '').replace(/(^|\s)@\w*bot\b/gi, ' ').trim();
-  const say = (t, buttons) => deps.call('sendMessage', { chat_id: chat, text: t, parse_mode: 'HTML', disable_web_page_preview: true, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) });
+  const text = plainDigits(msg?.text).replace(/(^|\s)@\w*bot\b/gi, ' ').trim();
+  // Spoken messages are answered in Kannada, and so is anything written in it.
+  let kn = !!deps.spoken || isKannada(text) || isKannada(cb?.message?.text);
+  const say = (t, buttons) => deps.call('sendMessage', { chat_id: chat, text: kn ? kannada(t) : t, parse_mode: 'HTML', disable_web_page_preview: true, ...(buttons ? { reply_markup: { inline_keyboard: kn ? kannadaButtons(buttons) : buttons } } : {}) });
   const command = text.startsWith('/') ? text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, '') : '';
 
   // Works anywhere, so the owner can find the id of a private chat. Says nothing else.
@@ -254,7 +258,7 @@ export async function handleMoney(update, deps) {
     await say(`<b>Hotel accounts, ${calendarLabel(day, now)}</b>\nChoose a hotel.`, Object.entries(HOTEL_NAMES).map(([id, name]) => [btn(`${name}: ${rs(m.hotels.find((h) => h.id === id)?.pay || 0)}`, `mx:h:${day}:${id}`)]));
   };
   /** Waits for the next message to fill in an amount and a reason. */
-  const askForm = async (form, question) => { await deps.db.keepQuestion({ form, question, text: '', at: now.toISOString() }); await say(`${esc(question)}\n<i>Send "stop" to leave it.</i>`); };
+  const askForm = async (form, question) => { await deps.db.keepQuestion({ form, kn, question, text: '', at: now.toISOString() }); await say(`${esc(question)}\n<i>Send "stop" to leave it.</i>`); };
   const finishForm = async (form) => {
     const d = await load(form.day);
     const got = form.got === undefined ? amountAndReason(text) : { amount: form.got, reason: text };
@@ -330,13 +334,14 @@ export async function handleMoney(update, deps) {
       : m[1] === 'n' ? await deps.db.dropPending(m[2])
       : await deps.db.undo(m[2], by, now);
     const note = { saved: '✅ Saved. It shows in the panel too.', dropped: 'Cancelled. Nothing was saved.', undone: '↩️ Undone.', gone: 'This was already handled.', changed: 'That price was changed again later. Please set it from the hotel account.', expired: 'This is too old. Please tell me again.' }[result] || 'Could not do that.';
-    await deps.call('answerCallbackQuery', { callback_query_id: cb.id, text: note });
+    await deps.call('answerCallbackQuery', { callback_query_id: cb.id, text: kn ? kannada(note) : note });
     if (m[1] === 'u') await say(note);
-    else await deps.call('editMessageText', { chat_id: chat, message_id: cb.message.message_id, text: `${esc(cb.message.text || '')}\n\n${note}`.slice(0, 4000), parse_mode: 'HTML' });
+    else await deps.call('editMessageText', { chat_id: chat, message_id: cb.message.message_id, text: `${esc(cb.message.text || '')}\n\n${kn ? kannada(note) : note}`.slice(0, 4000), parse_mode: 'HTML' });
     return true;
   }
 
   if (!text) return false;
+  if (deps.spoken) await say(`🎤 <i>${esc(text)}</i>`);
   if (command) {
     const arg = text.split(/\s+/)[1];
     const day = isValidDateKey(arg || '') ? arg : today;
@@ -355,14 +360,15 @@ export async function handleMoney(update, deps) {
 
   // An answer to a button: an amount, a reason, or both.
   const open = await deps.db.takeQuestion(now);
+  if (open?.kn) kn = true;
   if (open?.form) {
-    if (/^(stop|cancel|no|leave it)[\s.!]*$/i.test(text)) await say('Left as it was. Nothing was changed.');
+    if (/^(stop|cancel|no|leave it|beda|ಬೇಡ|ನಿಲ್ಲಿಸು|ನಿಲ್ಲಿಸಿ)[\s.!]*$/i.test(text)) await say('Left as it was. Nothing was changed.');
     else await finishForm(open.form);
     return true;
   }
 
   // A greeting is answered at once, and a few plain questions work without the AI.
-  if (/^(hi+|hii+|hello+|hey+|hai|helo|yo|namaste|namaskara?|salaam?|good (morning|afternoon|evening))( (bot|there|minto))?[\s!.?]*$/i.test(text)) {
+  if (/^(hi+|hii+|hello+|hey+|hai|helo|yo|namaste|namaskara?|ನಮಸ್ಕಾರ|ನಮಸ್ತೆ|ಹಲೋ|ಹಾಯ್|salaam?|good (morning|afternoon|evening))( (bot|there|minto))?[\s!.?]*$/i.test(text)) {
     const name = String(msg.from?.first_name || '').slice(0, 40);
     await say(`Hi${name ? ` ${esc(name)}` : ''}! 👋 I look after Minto's accounts. Ask me how today is going, or tell me if an order was repeated, cancelled or taken from another hotel.`);
     return true;
@@ -399,7 +405,7 @@ export async function handleMoney(update, deps) {
   let want;
   try {
     want = await deps.ask(
-      systemPrompt({ today, clock: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }), hotels: Object.entries(HOTEL_NAMES).map(([id, n]) => `${id}: ${n}`).join('\n') }),
+      systemPrompt({ today, clock: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }), hotels: Object.entries(HOTEL_NAMES).map(([id, n]) => `${id}: ${n}`).join('\n') }) + (kn ? '\n\nThe owner spoke or wrote Kannada. Write "reply" and "question" in simple spoken Kannada, in Kannada script, with figures in 0-9. A voice message may be slightly misheard: ask if an order, hotel or amount is unclear. Keep "reason" in English.' : ''),
       `Orders (reference | time | hotel | dishes | customer paid):\n${list.slice(-120).join('\n') || 'none'}\n\nFigures:\n${facts}\n\n${history.length ? `Earlier messages:\n${history.map((h) => `Owner: ${h.owner}\nYou: ${h.bot}`).join('\n')}\n\n` : ''}${open ? `Earlier the owner said: ${open.text}\nYou asked: ${open.question}\nThe owner now answers: ` : 'Message: '}${text.slice(0, 1000)}`
     );
   } catch (err) {
@@ -408,13 +414,14 @@ export async function handleMoney(update, deps) {
     return true;
   }
 
+  if (want.lang === 'kn') kn = true;
   const day = isValidDateKey(String(want.day || '')) && want.day <= today ? want.day : today;
   const hhmm = (t) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || '')) ? t : null);
   if (want.intent === 'none' && !open) return true;
   const reply = String(want.reply || '').trim().slice(0, 1500);
   // Any amount it mentions must be one it was given.
   const given = `${facts} ${list.join(' ')} ${text}`.replace(/,/g, '');
-  const invented = (reply.replace(/,/g, '').match(/\d{2,}/g) || []).some((n) => !new RegExp(`(^|\\D)${n}(\\D|$)`).test(given));
+  const invented = (plainDigits(reply).replace(/,/g, '').match(/\d{2,}/g) || []).some((n) => !new RegExp(`(^|\\D)${n}(\\D|$)`).test(given));
   await remember(want.intent === 'chat' && !invented ? reply : want.question || `(showed: ${want.intent} ${day})`);
   if (['chat', 'none'].includes(want.intent)) {
     if (reply && !invented) await say(esc(reply));
@@ -431,7 +438,7 @@ export async function handleMoney(update, deps) {
   else if (want.intent === 'changes') await listChanges(day);
   else if (want.intent === 'change') {
     const said = open ? `${open.text}. ${text}` : text;
-    const askBack = async (q) => { await deps.db.keepQuestion({ text: said.slice(0, 1500), question: q, at: now.toISOString() }); await say(esc(q)); };
+    const askBack = async (q) => { await deps.db.keepQuestion({ kn, text: said.slice(0, 1500), question: q, at: now.toISOString() }); await say(esc(q)); };
     const r = want.changes?.length ? resolveChanges(want.changes, { byRef, rates: d2.rates, day }) : { problem: String(want.question || 'Which order is that? Send /orders to see the numbers.').slice(0, 300) };
     if (r.problem) await askBack(r.problem);
     else if (r.needReason) await askBack('What is the reason? I save it with the change.');

@@ -46,7 +46,8 @@ function world({ answers = [], orders = ORDERS(), rates = {}, saved = [] } = {})
     ask: async (s, u) => { w.prompts.push(s + u); const a = answers.shift(); if (a instanceof Error) throw a; return a; },
   };
   w.db = db;
-  w.say = (text, chat = 55) => handleMoney({ message: { chat: { id: chat }, from: { first_name: 'Owner' }, text } }, deps);
+  w.say = (text, chat = 55, more = {}) => handleMoney({ message: { chat: { id: chat }, from: { first_name: 'Owner' }, text } }, { ...deps, ...more });
+  w.speak = (text) => w.say(text, 55, { spoken: true });
   w.tap = (data, chat = 55) => handleMoney({ callback_query: { id: 'q', data, from: { first_name: 'Owner' }, message: { message_id: 1, chat: { id: chat }, text: 'x' } } }, deps);
   w.last = () => w.sent.at(-1).text;
   w.button = (i = 0) => w.sent.at(-1).reply_markup.inline_keyboard[0][i].callback_data;
@@ -181,6 +182,22 @@ await test('buttons: another hotel, other reason, take off money, dish price', a
   await w.say('/hotels'); await press(w, 'Sankalpa'); await press(w, 'Take off'); await w.say('30 advance'); await press(w, 'Save'); assert.equal(w.fixes[2].amount, -30);
   await w.say('/hotels'); await press(w, 'Sankalpa'); await press(w, 'dish price'); await press(w, 'Idli'); await w.say('40 new rate');
   assert.match(w.last(), /To hotels: ₹290 → <b>₹270/); await press(w, 'Save'); assert.equal(w.fixes[3].dishKey, 'idli');
+});
+await test('voice: answered in Kannada, from question to Save', async () => {
+  const w = world({ answers: [{ intent: 'report', day: '2027-01-01' }, change({ type: 'move', order: '4', hotel: 'mumtaz', amount: 220 }), change({ type: 'move', order: '4', hotel: 'mumtaz', amount: 220, reason: 'Al Amin was closed' })] });
+  await w.speak('ಇವತ್ತು ಎಷ್ಟು ಆಯ್ತು'); assert.match(w.sent[0].text, /🎤/); assert.match(w.last(), /ಒಟ್ಟು ಮಾರಾಟ: ₹520/); assert.match(w.last(), /ಲಾಭ: ₹/); assert.match(w.prompts[0], /Kannada script/);
+  assert.doesNotMatch(w.last().replace(/Hotel \w+( \w+)?|Zz Dish|Hotel accounts|Fri 1 Jan 2027|<\/?[bi]>|\/duplicates/g, ''), /[a-z]{3}/i, 'no English left in the account');
+  await w.speak('4ನೇ ಆರ್ಡರ್ mumtaz ಇಂದ ತಂದೆ 220 ಕೊಡಿ'); assert.match(w.last(), /ಕಾರಣ ಏನು/);
+  await w.speak('al amin ಮುಚ್ಚಿತ್ತು'); assert.match(w.last(), /ಉಳಿಸಲೇ/); assert.match(w.last(), /Hotel Mumtaz ನಿಂದ/); assert.equal(w.button(), 'mx:y:p0'); assert.match(w.sent.at(-1).reply_markup.inline_keyboard[0][0].text, /ಉಳಿಸಿ/);
+  await w.tap(w.button()); assert.match(w.fixes[0].what, /taken from Hotel Mumtaz/, 'stored in English for the panel');
+  await w.say('today'); assert.match(w.last(), /Gross sales/, 'typed English stays English');
+});
+await test('hears: sends the note to Sarvam, reads Kannada digits, explains a bad key', async () => {
+  const { hear } = await import('../api/_voice.js'); let sent;
+  const ok = async (u, o) => { sent = o; return { ok: true, status: 200, json: async () => ({ transcript: 'ಆರ್ಡರ್ ೩ ಗೆ ೨೨೦' }) }; };
+  assert.equal(await hear(new Uint8Array([1]), { key: 'k', fetchFn: ok, names: ['Hotel Mumtaz'] }), 'ಆರ್ಡರ್ 3 ಗೆ 220');
+  assert.equal(sent.body.get('mode'), 'codemix'); assert.equal(sent.body.get('keyterms'), '["Hotel Mumtaz"]');
+  await assert.rejects(hear(new Uint8Array([1]), { key: 'k', fetchFn: async () => ({ ok: false, status: 403 }) }), { code: 'BAD_KEY' });
 });
 await test('/alamin shows corrections', async () => {
   const w = world({ rates: { al_amin: { mode: 'rupees', value: 50, dishes: {} } } }); await w.say('/alamin'); assert.match(w.last(), /TOTAL: ₹150/);
