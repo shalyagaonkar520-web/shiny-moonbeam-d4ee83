@@ -183,8 +183,7 @@ export async function priceOrder({ items, couponCode, location, origin = KITCHEN
   if (code && coupon && coupon.type !== 'free_delivery' && couponDiscount === 0) flags.push(`coupon ${code} not valid for this order`);
 
   const freeByCoupon = !!coupon && coupon.isActive && coupon.type === 'free_delivery' && subtotal >= Number(coupon.minOrderValue || 0);
-  // Saturdays and Sundays (IST), and 24-30 Dec 2026, are free for
-  // everyone; a coupon only matters on other days. That reason wins so the
+  // On free delivery days (_freeDeliveryDays.js) it is free for everyone; a coupon only matters on other days. That reason wins so the
   // receipt says why.
   const freeForEveryoneReason = freeDeliveryReasonAt(now);
   const deliveryCharge = freeForEveryoneReason || freeByCoupon ? 0 : deliveryChargeFor(distanceKm);

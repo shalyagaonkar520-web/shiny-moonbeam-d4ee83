@@ -44,13 +44,18 @@ const xmasCases = [
   ['Wed 30 Dec 11:59:59 PM IST is free', istD(2026, 11, 30, 23, 59, 59), 'Christmas Free Delivery'],
   ['Thu 31 Dec 12:00:00 AM IST is charged', istD(2026, 11, 31, 0, 0, 0), ''],
   ['Thu 31 Dec is charged', istD(2026, 11, 31), ''],
-  ['Sat 2 Jan 2027 is weekend free', istD(2027, 0, 2), 'Weekend Free Delivery'],
+  ['Fri 1 Jan 2027 12:00:00 AM IST is free', istD(2027, 0, 1, 0, 0, 0), 'Free Delivery Offer'],
+  ['Mon 4 Jan 2027 is free', istD(2027, 0, 4), 'Free Delivery Offer'],
+  ['Wed 16 Jun 2027 is still free', istD(2027, 5, 16), 'Free Delivery Offer'],
 ];
 for (const [name, d, want] of xmasCases) check(name, web.freeDeliveryReasonAt(d) === want && server.freeDeliveryReasonAt(d) === want);
 const tue29 = await order(istD(2026, 11, 29));
 check('Tue 29 Dec order has free delivery', tue29.deliveryCharge === 0 && tue29.freeDeliveryReason === 'Christmas Free Delivery');
 const thu31 = await order(istD(2026, 11, 31));
 check('Thu 31 Dec order pays delivery', thu31.deliveryCharge === 20 && thu31.freeDeliveryReason === '');
+const mon4 = await order(istD(2027, 0, 4));
+check('Mon 4 Jan 2027 order has free delivery', mon4.deliveryCharge === 0 && mon4.grandTotal === mon4.subtotal);
+check('Every-day switch matches', web.FREE_DELIVERY_EVERY_DAY === server.FREE_DELIVERY_EVERY_DAY && web.EVERY_DAY_START_MS === server.EVERY_DAY_START_MS);
 check('Offer windows match', web.FREE_OFFER_START_MS === server.FREE_OFFER_START_MS && web.FREE_OFFER_END_MS === server.FREE_OFFER_END_MS);
 check('Christmas look is on till 31 Dec 11:59:59 PM IST', web.isChristmasSeason(istD(2026, 11, 31, 23, 59, 59)));
 check('Christmas look is off from 1 Jan 12:00:00 AM IST', !web.isChristmasSeason(istD(2027, 0, 1, 0, 0, 0)));

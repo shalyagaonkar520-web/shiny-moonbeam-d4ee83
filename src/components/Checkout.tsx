@@ -172,7 +172,7 @@ export default function Checkout() {
   const appliedCouponDetails = appliedCoupon ? activeCoupons.find(c => c.code.toUpperCase() === appliedCoupon) : null;
   // Only a free-delivery coupon waives the fee (the old "free before 2 PM"
   // rule was removed).
-  // Saturdays and Sundays (IST), and 24-30 Dec 2026, are free for everyone, coupon or not.
+  // On free delivery days (lib/freeDeliveryDays.ts) it is free for everyone, coupon or not.
   const freeForEveryoneReason = freeDeliveryReasonAt();
   const isFreeDelivery = !!freeForEveryoneReason || couponGivesFreeDelivery(appliedCouponDetails, subtotal);
   const freeDeliveryReason = freeForEveryoneReason || (isFreeDelivery ? `${appliedCouponDetails!.code} Promo` : '');
