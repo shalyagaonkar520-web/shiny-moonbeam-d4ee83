@@ -24,7 +24,7 @@ const ORDERS = () => [
 ];
 
 function world({ answers = [], orders = ORDERS(), rates = {}, saved = [] } = {}) {
-  const w = { sent: [], calls: [], prompts: [], fixes: [], pending: {}, question: null, seen: new Set() };
+  const w = { sent: [], calls: [], prompts: [], fixes: [], pending: {}, question: null, turns: [], seen: new Set() };
   const db = {
     orders: async (a, b) => orders.filter((o) => o.createdAt >= a && o.createdAt < b),
     fixes: async (a, b) => w.fixes.filter((f) => f.date >= a && f.date <= b),
@@ -36,6 +36,7 @@ function world({ answers = [], orders = ORDERS(), rates = {}, saved = [] } = {})
     undo: async (id) => { const f = w.fixes.find((x) => x.id === id); if (!f || f.undone) return 'gone'; f.undone = true; return 'undone'; },
     keepQuestion: async (q) => { w.question = q; },
     takeQuestion: async () => { const q = w.question; w.question = null; return q; },
+    history: async () => w.turns, remember: async (t) => { w.turns = t; },
     once: async (c, id) => { const k = `${c}/${id}`; if (w.seen.has(k)) return false; w.seen.add(k); return true; },
     forget: async (c, id) => { w.seen.delete(`${c}/${id}`); },
   };
@@ -181,5 +182,31 @@ await test('nightly report: after 10 PM, once, and again if sending failed', asy
   assert.equal(await sendDaily({ db: w.db, chatId: '55', call: send, now }), 'sent');
   assert.equal(await sendDaily({ db: w.db, chatId: '55', call: send, now }), 'already sent');
   assert.equal(sent.length, 1); assert.match(sent[0].text, /Gross sales: ₹520/);
+});
+await test('a slow model is overtaken by the next; all failing is an error', async () => {
+  const good = { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: '{"n":2}' } }] }) };
+  let i = 0;
+  assert.deepEqual(await askModel('s', 'u', { key: 'k', hedgeMs: 20, fetchFn: (u, o) => (i++ ? Promise.resolve(good) : new Promise((_, no) => o.signal.addEventListener('abort', () => no(new Error('aborted'))))) }), { n: 2 });
+  i = 0; await assert.rejects(askModel('s', 'u', { key: 'k', hedgeMs: 20, fetchFn: async () => { i++; return { ok: false, status: 500 }; } })); assert.equal(i, 3);
+});
+await test('hi is answered at once; chat replies come through; talk between people is left alone', async () => {
+  const w = world({ answers: [{ intent: 'chat', reply: 'Going well! Gross sales are ₹520 so far.' }, { intent: 'none' }] });
+  await w.say('hi'); assert.match(w.last(), /^Hi Owner!/); assert.equal(w.prompts.length, 0);
+  await w.say('@momsbot hello'); assert.match(w.last(), /^Hi Owner!/);
+  await w.say('how is it going'); assert.match(w.last(), /₹520 so far/);
+  const n0 = w.sent.length; await w.say('ravi call me'); assert.equal(w.sent.length, n0);
+  assert.match(w.prompts[1], /Owner: how is it going\nYou: Going well/);
+});
+await test('a made-up figure in chat is replaced by the real account', async () => {
+  const w = world({ answers: [{ intent: 'chat', day: '2027-01-01', reply: 'You made ₹9,999 today!' }] });
+  await w.say('did we do ok'); assert.doesNotMatch(w.last(), /9,999/); assert.match(w.last(), /Gross sales: ₹520/);
+});
+await test('private chat: only a group admin, and only until an owner chat is set', async () => {
+  const { allowedChat } = await import('../api/_admin/telegram.js');
+  process.env.TELEGRAM_CHAT_ID = '-100'; delete process.env.TELEGRAM_OWNER_CHAT_ID;
+  const up = (id) => ({ message: { chat: { id } } }); const as = (status) => async () => ({ status });
+  assert.equal(await allowedChat(up(7), as('creator')), '7'); assert.equal(await allowedChat(up(7), as('member')), '');
+  assert.equal(await allowedChat(up(7), async () => null), ''); assert.equal(await allowedChat(up(-9), as('creator')), '');
+  process.env.TELEGRAM_OWNER_CHAT_ID = '8'; assert.equal(await allowedChat(up(7), as('creator')), ''); assert.equal(await allowedChat(up(8), as('member')), '8');
 });
 console.log(`${n} money bot tests passed`);

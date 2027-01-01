@@ -2,6 +2,7 @@
 //
 //   accountFixes/{id}       corrections, each with its reason (also shown and made in the panel)
 //   botPending/{id}         corrections shown in Telegram and waiting for Save
+//   botPending/chat         the last few messages of the conversation
 //   botPending/question     what the bot last asked, so the next message can answer it
 //   botReports/{day}        marks the nightly report as sent
 //   botSeen/{update_id}     Telegram resends an update that was slow to answer
@@ -57,6 +58,13 @@ export function moneyStore(db) {
       const q = snap.data();
       return now.getTime() - Date.parse(q.at) <= QUESTION_MS ? q : null;
     },
+
+    /** The last few messages, so "and yesterday?" makes sense. Kept for half an hour. */
+    async history(now) {
+      const l = (await pending.doc('chat').get()).data()?.turns || [];
+      return l.filter((t) => now.getTime() - Date.parse(t.at) <= 30 * 60 * 1000).slice(-6);
+    },
+    remember: (turns) => pending.doc('chat').set({ turns: turns.slice(-6) }),
 
     /** False when this was already done once. */
     once: (collection, id, now) => db.collection(collection).doc(String(id)).create({ at: now.toISOString() }).then(() => true, (e) => {

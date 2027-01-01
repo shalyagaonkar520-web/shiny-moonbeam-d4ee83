@@ -135,7 +135,7 @@ export async function handleMoney(update, deps) {
   const msg = update?.message;
   const cb = update?.callback_query;
   const chat = String(msg?.chat?.id ?? cb?.message?.chat?.id ?? '');
-  const text = String(msg?.text || '').trim();
+  const text = String(msg?.text || '').replace(/(^|\s)@\w*bot\b/gi, ' ').trim();
   const say = (t, buttons) => deps.call('sendMessage', { chat_id: chat, text: t, parse_mode: 'HTML', disable_web_page_preview: true, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) });
   const command = text.startsWith('/') ? text.split(/\s+/)[0].toLowerCase().replace(/@\w+$/, '') : '';
 
@@ -237,9 +237,15 @@ export async function handleMoney(update, deps) {
     return true;
   }
 
-  // A few plain questions work even without the AI.
+  // A greeting is answered at once, and a few plain questions work without the AI.
+  if (/^(hi+|hii+|hello+|hey+|hai|helo|yo|namaste|namaskara?|salaam?|good (morning|afternoon|evening))( (bot|there|minto))?[\s!.?]*$/i.test(text)) {
+    const name = String(msg.from?.first_name || '').slice(0, 40);
+    await say(`Hi${name ? ` ${esc(name)}` : ''}! 👋 I look after Minto's accounts. Ask me how today is going, or tell me if an order was repeated, cancelled or taken from another hotel.`);
+    return true;
+  }
   if (/^(today|aaj|how much today|today'?s? (sales?|profit|gross|income|report))\??$/i.test(text)) { await report(today); return true; }
 
+  await deps.call('sendChatAction', { chat_id: chat, action: 'typing' });
   const yesterday = shift(today, -1);
   const d2 = await load(yesterday, today);
   const lower = text.toLowerCase();
@@ -259,12 +265,19 @@ export async function handleMoney(update, deps) {
     });
   }
 
+  const facts = [[today, 'Today so far'], [yesterday, 'Yesterday']].map(([day, label]) => {
+    const on = (l) => l.filter((x) => x.date === day);
+    const m = computeMoney({ orders: d2.orders.filter((o) => istDateKey(new Date(o.createdAt)) === day), fixes: on(d2.fixes), rates: d2.rates, saved: on(d2.saved) });
+    return `${label}: ${m.orders} orders, gross sales ${rs(m.sales.total)}, delivery charges ${rs(m.sales.delivery)}, cash ${rs(m.sales.cash)}, online ${rs(m.sales.online)}, to hotels ${rs(m.toHotels)}, profit ${rs(m.left)} before rider pay, ${m.cancelled} cancelled, ${m.removed} removed, ${m.duplicates.length} possibly repeated. ${m.hotels.map((h) => `${h.name}: ${h.orders} orders, pay ${rs(h.pay)}${h.missing.length ? ' (some prices missing)' : ''}`).join('; ')}`;
+  }).join('\n');
+  const history = await deps.db.history(now);
+  const remember = (did) => deps.db.remember([...history, { at: now.toISOString(), owner: text.slice(0, 400), bot: String(did).slice(0, 400) }]);
   const open = await deps.db.takeQuestion(now);
   let want;
   try {
     want = await deps.ask(
       systemPrompt({ today, clock: now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }), hotels: Object.entries(HOTEL_NAMES).map(([id, n]) => `${id}: ${n}`).join('\n') }),
-      `Orders (reference | time | hotel | dishes | customer paid):\n${list.slice(-120).join('\n') || 'none'}\n\n${open ? `Earlier the owner said: ${open.text}\nYou asked: ${open.question}\nThe owner now answers: ` : 'Message: '}${text.slice(0, 1000)}`
+      `Orders (reference | time | hotel | dishes | customer paid):\n${list.slice(-120).join('\n') || 'none'}\n\nFigures:\n${facts}\n\n${history.length ? `Earlier messages:\n${history.map((h) => `Owner: ${h.owner}\nYou: ${h.bot}`).join('\n')}\n\n` : ''}${open ? `Earlier the owner said: ${open.text}\nYou asked: ${open.question}\nThe owner now answers: ` : 'Message: '}${text.slice(0, 1000)}`
     );
   } catch (err) {
     const why = { NO_KEY: 'The NVIDIA key is not set in Vercel yet', BAD_KEY: 'NVIDIA did not accept the key' }[err.code] || 'The AI did not answer';
@@ -275,6 +288,17 @@ export async function handleMoney(update, deps) {
   const day = isValidDateKey(String(want.day || '')) && want.day <= today ? want.day : today;
   const hhmm = (t) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(String(t || '')) ? t : null);
   if (want.intent === 'none' && !open) return true;
+  const reply = String(want.reply || '').trim().slice(0, 1500);
+  // Any amount it mentions must be one it was given.
+  const given = `${facts} ${list.join(' ')} ${text}`.replace(/,/g, '');
+  const invented = (reply.replace(/,/g, '').match(/\d{2,}/g) || []).some((n) => !new RegExp(`(^|\\D)${n}(\\D|$)`).test(given));
+  await remember(want.intent === 'chat' && !invented ? reply : want.question || `(showed: ${want.intent} ${day})`);
+  if (['chat', 'none'].includes(want.intent)) {
+    if (reply && !invented) await say(esc(reply));
+    else if (invented) await report(day);
+    else await say('Sorry, I did not get that. Ask me about sales, or tell me what to correct.');
+    return true;
+  }
   if (want.intent === 'report') {
     const to = isValidDateKey(String(want.dayTo || '')) && want.dayTo >= day && want.dayTo <= today ? want.dayTo : day;
     if (Date.parse(to) - Date.parse(day) > 31 * DAY_MS) await say('Please ask for a month or less at a time.');

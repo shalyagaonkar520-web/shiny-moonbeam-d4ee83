@@ -23,6 +23,20 @@ function sameSecret(a, b) {
   return x.length === y.length && x.length > 0 && timingSafeEqual(x, y);
 }
 
+/**
+ * The chat this message may talk about money in, or ''. Besides the money chat
+ * itself, an admin of the orders group may use a private chat with the bot, as
+ * long as no owner chat has been set: the group can already see the figures.
+ */
+export async function allowedChat(update, ask = call) {
+  const chat = String(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id ?? '');
+  if (!chat || chat === moneyChat()) return chat;
+  const group = String(process.env.TELEGRAM_CHAT_ID || '').trim();
+  if (chat.startsWith('-') || process.env.TELEGRAM_OWNER_CHAT_ID || !group.startsWith('-')) return '';
+  const member = await ask('getChatMember', { chat_id: group, user_id: Number(chat) });
+  return ['creator', 'administrator'].includes(member?.status) ? chat : '';
+}
+
 async function loadOrders(startIso, endIso) {
   if (!adminDb) throw new Error('database not configured');
   // One range filter on createdAt only (no composite index needed); the
@@ -86,10 +100,14 @@ export default async function telegram(req, res) {
     const now = new Date();
     // Reading a message can take a while, and Telegram resends what it thinks was lost.
     if (req.body?.update_id !== undefined && !(await db.once('botSeen', req.body.update_id, now))) return res.status(200).json({ ok: true });
-    if (!(await handleMoney(req.body, { chatId: moneyChat(), call, db, ask: askModel, status, now }))) {
-      const chat = String(req.body?.message?.chat?.id ?? req.body?.callback_query?.message?.chat?.id ?? '');
-      const chatId = chat && chat === moneyChat() ? chat : process.env.TELEGRAM_CHAT_ID;
-      await handleUpdate(req.body, { chatId, loadOrders, loadRates, call });
+    const allowed = await allowedChat(req.body);
+    const from = req.body?.message;
+    if (!allowed && from?.chat?.type === 'private' && from.text && !/^\/id\b/.test(from.text)) {
+      await call('sendMessage', { chat_id: from.chat.id, text: `Hi! This chat is not connected to Minto yet, so I cannot show anything here.\n\nIf you are the owner, add TELEGRAM_OWNER_CHAT_ID = ${from.chat.id} in Vercel.` });
+      return res.status(200).json({ ok: true });
+    }
+    if (!(await handleMoney(req.body, { chatId: allowed || moneyChat(), call, db, ask: askModel, status, now }))) {
+      await handleUpdate(req.body, { chatId: allowed || process.env.TELEGRAM_CHAT_ID, loadOrders, loadRates, call });
     }
   } catch (err) {
     // Always 200 once authenticated: a non-200 makes Telegram retry the same update.
