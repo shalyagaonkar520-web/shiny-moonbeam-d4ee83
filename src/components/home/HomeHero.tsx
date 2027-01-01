@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { ChevronsRight, Pause, Play } from 'lucide-react';
+import { type ReactNode } from 'react';
+import { ChevronsRight } from 'lucide-react';
 import { heroMedia, type Hero } from '../../data/heroes';
 import HeroVideo from './HeroVideo';
 
@@ -17,7 +17,6 @@ interface Props {
 
 /** The pink top block: address, search, and the festival video with its offer. */
 export default function HomeHero({ hero, fromPrice, freeDelivery, onPress, children, compact }: Props) {
-  const [paused, setPaused] = useState(false);
   const { video, poster, glow } = heroMedia(hero);
   const asTiles = hero.tiles.length > 0 && hero.tiles.length <= 7 && !/\s/.test(hero.tiles);
   const subtitle = hero.subtitle.includes('{from}')
@@ -29,7 +28,7 @@ export default function HomeHero({ hero, fromPrice, freeDelivery, onPress, child
     <header className="safe-top home-top relative isolate overflow-hidden text-white">
       {!compact && (
         <div className="home-top absolute inset-0 -z-10">
-          <div className={glow ? 'absolute inset-0 mix-blend-screen' : 'absolute inset-0'}><HeroVideo video={video} poster={poster} paused={paused} /></div>
+          <div className={glow ? 'absolute inset-0 mix-blend-screen' : 'absolute inset-0'}><HeroVideo video={video} poster={poster} /></div>
           <div className={`absolute inset-0 ${glow ? 'home-top-glow' : 'home-top-tint'}`} />
         </div>
       )}
@@ -38,11 +37,6 @@ export default function HomeHero({ hero, fromPrice, freeDelivery, onPress, child
 
       {!compact && (
         <section aria-label={`${hero.title} ${hero.tiles}`.trim()} className="relative max-w-6xl mx-auto px-4 pt-6 pb-8 sm:pt-10 sm:pb-12 min-h-[236px] sm:min-h-[300px] flex flex-col items-center justify-center text-center">
-          {video && (
-            <button type="button" onClick={() => setPaused(!paused)} aria-label={paused ? 'Play the video' : 'Pause the video'} className="absolute right-2 bottom-1 z-20 w-11 h-11 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95">
-              <span className="w-7 h-7 rounded-full bg-black/35 flex items-center justify-center">{paused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5 fill-current" />}</span>
-            </button>
-          )}
           {hero.plates && (
             <>
               <img src="/cut/biryani.webp" alt="" className="home-plate home-plate-left" />

@@ -5,9 +5,9 @@ import { useEffect, useRef, useState } from 'react';
  * once; the video follows a moment later, plays silently and stops when
  * scrolled away. Phones in battery or data saver refuse to start a video by
  * themselves, so it also starts on the first touch. (It used to be skipped
- * there, which is most phones in practice; hence the pause button instead.)
+ * there, which is most phones in practice.)
  */
-export default function HeroVideo({ video, poster, paused = false }: { video: string; poster: string; paused?: boolean }) {
+export default function HeroVideo({ video, poster }: { video: string; poster: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [load, setLoad] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -25,7 +25,7 @@ export default function HeroVideo({ video, poster, paused = false }: { video: st
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !load || paused) return;
+    if (!el || !load) return;
     // React does not write the muted attribute, and phones refuse to autoplay without it.
     el.muted = true;
     el.defaultMuted = true;
@@ -50,7 +50,7 @@ export default function HeroVideo({ video, poster, paused = false }: { video: st
       el.removeEventListener('canplay', play);
       el.pause();
     };
-  }, [load, video, paused]);
+  }, [load, video]);
 
   return (
     <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
