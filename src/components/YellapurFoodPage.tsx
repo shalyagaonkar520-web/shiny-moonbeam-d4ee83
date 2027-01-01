@@ -1,13 +1,10 @@
 import { useEffect } from 'react';
-import { FREE_DELIVERY_EVERY_DAY } from '../lib/freeDeliveryDays';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 import { useSEO } from '../utils/seo';
 
 // Questions people ask, answered with what the app really does. Shown on the
 // page and also given to Google as FAQ structured data.
-const FREE_DELIVERY_LINE = FREE_DELIVERY_EVERY_DAY ? 'Free delivery on every order.' : 'Free delivery every Saturday and Sunday.';
-
 const FAQ: { q: string; a: string }[] = [
   {
     q: 'Which areas does Minto deliver to?',
@@ -15,9 +12,7 @@ const FAQ: { q: string; a: string }[] = [
   },
   {
     q: 'How much is the delivery charge?',
-    a: FREE_DELIVERY_EVERY_DAY
-      ? 'Delivery is free on every order right now.'
-      : 'Delivery starts at Rs 20 and goes up by Rs 10 for each km after the first 2 km. Delivery is free every Saturday and Sunday.',
+    a: 'Delivery starts at Rs 20 and goes up by Rs 10 for each km after the first 2 km. On free delivery days you pay nothing. Checkout shows the charge before you pay.',
   },
   {
     q: 'Is Minto the same as Moms Magic?',
@@ -48,7 +43,7 @@ const PAGES: Record<string, PageCopy> = {
   '/food-delivery-yellapur': {
     title: 'Food Delivery in Yellapur - Minto (formerly Moms Magic)',
     description:
-      'Minto (formerly Moms Magic) delivers food in Yellapur from local restaurants: biryani, chaats, veg meals, shawarma and more. ' + FREE_DELIVERY_LINE,
+      'Minto (formerly Moms Magic) delivers food in Yellapur from local restaurants: biryani, chaats, veg meals, shawarma and more.',
     h1: 'Food delivery in Yellapur',
     intro:
       'Minto, earlier known as Moms Magic, brings food from Yellapur restaurants to your door. Pick a restaurant, choose your dishes and pay online, or pay cash on delivery for nearby addresses.',
@@ -56,7 +51,7 @@ const PAGES: Record<string, PageCopy> = {
   '/biryani-yellapur': {
     title: 'Biryani in Yellapur - Order Online | Minto (formerly Moms Magic)',
     description:
-      'Order chicken biryani and more online in Yellapur from Minto (formerly Moms Magic). Home delivery from local restaurants. ' + FREE_DELIVERY_LINE,
+      'Order chicken biryani and more online in Yellapur from Minto (formerly Moms Magic). Home delivery from local restaurants.',
     h1: 'Order biryani in Yellapur',
     intro:
       'Looking for biryani in Yellapur? Minto (formerly Moms Magic) lists biryani and rice dishes from local restaurants such as Hotel Mumtaz, delivered to your home.',
@@ -72,7 +67,7 @@ const PAGES: Record<string, PageCopy> = {
   '/order-food-online-yellapur': {
     title: 'Order Food Online in Yellapur | Minto (formerly Moms Magic)',
     description:
-      'Order food online in Yellapur and nearby areas with Minto (formerly Moms Magic). Several restaurants in one app, simple pricing. ' + FREE_DELIVERY_LINE,
+      'Order food online in Yellapur and nearby areas with Minto (formerly Moms Magic). Several restaurants in one app, with simple pricing.',
     h1: 'Order food online in Yellapur',
     intro:
       'Order from several Yellapur restaurants in one place. Minto (formerly Moms Magic) shows the menu, the price and the delivery charge before you pay.',
@@ -152,12 +147,8 @@ export default function YellapurFoodPage() {
         <section className="space-y-1.5">
           <h2 className="text-sm font-black text-gray-900">Delivery charges</h2>
           <p className="text-xs text-gray-700 font-medium leading-relaxed">
-            {FREE_DELIVERY_EVERY_DAY ? (
-              <><b>Delivery is free on every order right now.</b> We deliver within about 12 km of Yellapur.</>
-            ) : (
-              <>Delivery starts at Rs 20 and goes up by Rs 10 for each km after the first 2 km. We deliver within about 12 km
-              of Yellapur. <b>Delivery is free every Saturday and Sunday.</b> The charge is shown at checkout before you pay.</>
-            )}
+            Delivery starts at Rs 20 and goes up by Rs 10 for each km after the first 2 km. We deliver within about 12 km
+            of Yellapur. <b>On free delivery days you pay nothing.</b> The charge is shown at checkout before you pay.
           </p>
         </section>
 

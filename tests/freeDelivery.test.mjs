@@ -55,7 +55,23 @@ const thu31 = await order(istD(2026, 11, 31));
 check('Thu 31 Dec order pays delivery', thu31.deliveryCharge === 20 && thu31.freeDeliveryReason === '');
 const mon4 = await order(istD(2027, 0, 4));
 check('Mon 4 Jan 2027 order has free delivery', mon4.deliveryCharge === 0 && mon4.grandTotal === mon4.subtotal);
-check('Every-day switch matches', web.FREE_DELIVERY_EVERY_DAY === server.FREE_DELIVERY_EVERY_DAY && web.EVERY_DAY_START_MS === server.EVERY_DAY_START_MS);
+check('Every-day start matches', web.EVERY_DAY_START_MS === server.EVERY_DAY_START_MS);
+
+// The panel's two switches. 4 Jan 2027 is a Monday, 9 Jan a Saturday.
+const monday = istD(2027, 0, 4), saturday = istD(2027, 0, 9);
+const switchCases = [
+  ['both on', { freeDeliveryEveryDay: true, freeDeliveryWeekends: true }, true, true],
+  ['every day off, weekends on', { freeDeliveryEveryDay: false, freeDeliveryWeekends: true }, false, true],
+  ['both off', { freeDeliveryEveryDay: false, freeDeliveryWeekends: false }, false, false],
+  ['every day on, weekends off', { freeDeliveryEveryDay: true, freeDeliveryWeekends: false }, true, true],
+  ['never touched', {}, true, true],
+];
+for (const [name, sw, mon, sat] of switchCases) {
+  check(`${name}: site`, !!web.freeDeliveryReasonAt(monday, sw) === mon && !!web.freeDeliveryReasonAt(saturday, sw) === sat);
+  const price = (now) => priceOrder({ items: [{ id: 'ff-1', name: 'Masala Papad', price: 1, quantity: 2 }], location: home, now, settings: sw });
+  const [m, s] = [await price(monday), await price(saturday)];
+  check(`${name}: server`, m.deliveryCharge === (mon ? 0 : 20) && s.deliveryCharge === (sat ? 0 : 20));
+}
 check('Offer windows match', web.FREE_OFFER_START_MS === server.FREE_OFFER_START_MS && web.FREE_OFFER_END_MS === server.FREE_OFFER_END_MS);
 check('Christmas look is on till 31 Dec 11:59:59 PM IST', web.isChristmasSeason(istD(2026, 11, 31, 23, 59, 59)));
 check('Christmas look is off from 1 Jan 12:00:00 AM IST', !web.isChristmasSeason(istD(2027, 0, 1, 0, 0, 0)));

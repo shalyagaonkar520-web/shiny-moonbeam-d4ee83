@@ -173,7 +173,7 @@ export default function Checkout() {
   // Only a free-delivery coupon waives the fee (the old "free before 2 PM"
   // rule was removed).
   // On free delivery days (lib/freeDeliveryDays.ts) it is free for everyone, coupon or not.
-  const freeForEveryoneReason = freeDeliveryReasonAt();
+  const freeForEveryoneReason = freeDeliveryReasonAt(new Date(), settings);
   const isFreeDelivery = !!freeForEveryoneReason || couponGivesFreeDelivery(appliedCouponDetails, subtotal);
   const freeDeliveryReason = freeForEveryoneReason || (isFreeDelivery ? `${appliedCouponDetails!.code} Promo` : '');
   const deliveryCharge = isFreeDelivery ? 0 : baseDeliveryCharge;

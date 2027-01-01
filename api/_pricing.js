@@ -93,7 +93,8 @@ async function liveMenu() {
 let settingsCache = { at: 0, data: {} };
 export async function liveSettings() {
   if (!adminDb) return {};
-  if (Date.now() - settingsCache.at < 60 * 1000) return settingsCache.data;
+  // Short, so a panel switch (free delivery) reaches orders within seconds.
+  if (Date.now() - settingsCache.at < 10 * 1000) return settingsCache.data;
   try {
     const snap = await adminDb.collection('system').doc('settings').get();
     settingsCache = { at: Date.now(), data: snap.exists ? snap.data() : {} };
@@ -124,8 +125,8 @@ export function couponDiscountFor(coupon, subtotal) {
  * Prices an order from trusted data.
  * @param {{ items: any[], couponCode?: string, location: {lat:number,lng:number}, now?: Date }} input
  */
-export async function priceOrder({ items, couponCode, location, origin = KITCHEN, now = new Date(), allowUnknownItems = true }) {
-  const [menu, settings] = await Promise.all([liveMenu(), liveSettings()]);
+export async function priceOrder({ items, couponCode, location, origin = KITCHEN, now = new Date(), allowUnknownItems = true, settings: givenSettings = null }) {
+  const [menu, settings] = await Promise.all([liveMenu(), givenSettings || liveSettings()]);
   const flags = [];
 
   const lines = items.map((raw) => {
@@ -185,7 +186,7 @@ export async function priceOrder({ items, couponCode, location, origin = KITCHEN
   const freeByCoupon = !!coupon && coupon.isActive && coupon.type === 'free_delivery' && subtotal >= Number(coupon.minOrderValue || 0);
   // On free delivery days (_freeDeliveryDays.js) it is free for everyone; a coupon only matters on other days. That reason wins so the
   // receipt says why.
-  const freeForEveryoneReason = freeDeliveryReasonAt(now);
+  const freeForEveryoneReason = freeDeliveryReasonAt(now, settings);
   const deliveryCharge = freeForEveryoneReason || freeByCoupon ? 0 : deliveryChargeFor(distanceKm);
   const freeDeliveryReason = freeForEveryoneReason || (freeByCoupon ? `${coupon.code} Promo` : '');
 

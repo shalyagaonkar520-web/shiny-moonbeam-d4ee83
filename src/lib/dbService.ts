@@ -20,6 +20,9 @@ export interface AdminSettings {
   minOrderValue: number;
   /** Moms Magic Kitchen half portions on the menu. Off unless set to true. */
   mmkHalfPortions?: boolean;
+  /** Free delivery switches in the Minto panel. On unless set to false. */
+  freeDeliveryEveryDay?: boolean;
+  freeDeliveryWeekends?: boolean;
 }
 
 const DEFAULT_SETTINGS: AdminSettings = {

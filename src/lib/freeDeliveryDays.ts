@@ -1,5 +1,5 @@
-// Delivery is free every day for now (FREE_DELIVERY_EVERY_DAY below), and every
-// Saturday and Sunday (India time) otherwise, on top of any coupon. Days are worked out in IST explicitly, not from the phone's time zone. The server
+// Delivery is free every day, or every Saturday and Sunday (India time), as
+// switched in the Minto panel, on top of any coupon. Days are worked out in IST explicitly, not from the phone's time zone. The server
 // applies the same rules (api/_freeDeliveryDays.js), so a wrong phone clock
 // cannot change what an order costs.
 
@@ -14,10 +14,14 @@ export const CHRISTMAS_FREE_DELIVERY_REASON = 'Christmas Free Delivery';
 export const FREE_OFFER_START_MS = Date.UTC(2026, 11, 24) - IST_OFFSET_MS;
 export const FREE_OFFER_END_MS = Date.UTC(2026, 11, 31) - IST_OFFSET_MS;
 
-// Free delivery every day from 1 Jan 2027 (IST) until the owner says stop.
-// To stop it, set FREE_DELIVERY_EVERY_DAY to false here and in
-// api/_freeDeliveryDays.js; weekends stay free.
-export const FREE_DELIVERY_EVERY_DAY = true;
+// From 1 Jan 2027 (IST) the owner switches free delivery on and off in the
+// Minto panel (system/settings: freeDeliveryEveryDay, freeDeliveryWeekends).
+// A switch that was never touched counts as on. Keep in step with
+// api/_freeDeliveryDays.js.
+export interface FreeDeliverySwitches {
+  freeDeliveryEveryDay?: boolean;
+  freeDeliveryWeekends?: boolean;
+}
 export const EVERY_DAY_START_MS = Date.UTC(2027, 0, 1) - IST_OFFSET_MS;
 export const EVERY_DAY_FREE_DELIVERY_REASON = 'Free Delivery Offer';
 
@@ -49,9 +53,9 @@ export function isFreeDeliveryOffer(now: Date = new Date()): boolean {
 }
 
 /** Why delivery is free right now for everyone, or '' when it is charged. */
-export function freeDeliveryReasonAt(now: Date = new Date()): string {
+export function freeDeliveryReasonAt(now: Date = new Date(), switches?: FreeDeliverySwitches | null): string {
   if (isFreeDeliveryOffer(now)) return CHRISTMAS_FREE_DELIVERY_REASON;
-  if (FREE_DELIVERY_EVERY_DAY && now.getTime() >= EVERY_DAY_START_MS) return EVERY_DAY_FREE_DELIVERY_REASON;
-  if (isWeekendFreeDelivery(now)) return WEEKEND_FREE_DELIVERY_REASON;
+  if (now.getTime() >= EVERY_DAY_START_MS && switches?.freeDeliveryEveryDay !== false) return EVERY_DAY_FREE_DELIVERY_REASON;
+  if (isWeekendFreeDelivery(now) && switches?.freeDeliveryWeekends !== false) return WEEKEND_FREE_DELIVERY_REASON;
   return '';
 }
