@@ -99,6 +99,23 @@ export function shapeBanner(b) {
   };
 }
 
+/** The video block at the top of the home page (a banner saved with kind "hero"). */
+export function shapeHero(b) {
+  const video = typeof b.video === 'string' && /^builtin:[a-z]{2,20}$/.test(b.video) ? b.video : safeUrl(b.video);
+  return {
+    id: b.id,
+    title: str(b.smallTitle, 40),
+    tiles: str(b.title, 60),
+    subtitle: str(b.subtitle, 120),
+    button: str(b.button, 24),
+    link: str(b.link, 600),
+    video,
+    image: safeUrl(b.image),
+    plates: b.plates !== false,
+    cityIds: Array.isArray(b.cityIds) ? b.cityIds.filter((x) => typeof x === 'string').slice(0, 20) : [],
+  };
+}
+
 export function shapeAnnouncement(a) {
   return {
     id: a.id,
@@ -146,7 +163,8 @@ export async function buildCatalog(read = { list, getDoc }, now = Date.now()) {
     v: 1,
     at: now,
     liveMenu,
-    banners: (banners || []).filter((b) => isLive(b, now)).sort(bySort).slice(0, 12).map(shapeBanner),
+    banners: (banners || []).filter((b) => b.kind !== 'hero' && isLive(b, now)).sort(bySort).slice(0, 12).map(shapeBanner),
+    heroes: (banners || []).filter((b) => b.kind === 'hero' && isLive(b, now)).sort(bySort).slice(0, 3).map(shapeHero),
     announcements: (announcements || []).filter((a) => isLive(a, now)).sort(bySort).slice(0, 3).map(shapeAnnouncement),
     sections: (sections || []).filter((s) => isLive(s, now)).sort(bySort).slice(0, 12).map((s) => ({
       id: s.id,
@@ -169,6 +187,6 @@ export default async function handler(req, res) {
   } catch (e) {
     // Customers must never be blocked by this: the app keeps its built-in menu.
     res.setHeader('Cache-Control', 'public, s-maxage=30');
-    return res.status(200).json({ v: 1, at: Date.now(), liveMenu: false, banners: [], announcements: [], sections: [], items: [], error: 'unavailable' });
+    return res.status(200).json({ v: 1, at: Date.now(), liveMenu: false, banners: [], heroes: [], announcements: [], sections: [], items: [], error: 'unavailable' });
   }
 }

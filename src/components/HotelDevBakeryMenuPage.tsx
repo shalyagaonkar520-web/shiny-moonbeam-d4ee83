@@ -72,7 +72,7 @@ export default function HotelDevBakeryMenuPage() {
         {SECTIONS.map((section) => (
           <section key={section.title}>
             <h3 className="text-base font-black text-gray-900 mb-3">{section.title}</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
+            <div className="dish-shelf">
               {section.items.filter((i) => isOrderable(DEV_BAKERY_HOTEL_ID, i.name)).map((item) => {
                 const qty = cartItems.find((c) => c.id === item.id)?.quantity || 0;
                 return (

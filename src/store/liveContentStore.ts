@@ -9,6 +9,7 @@
 import { create } from 'zustand';
 import { applyLiveMenu, livePriceFor, type LiveItem } from '../lib/liveMenuApply';
 import { useCartStore } from './cartStore';
+import type { Hero } from '../data/heroes';
 
 export interface LiveBanner { id: string; title: string; subtitle: string; image: string; link: string; cityIds: string[] }
 export interface LiveAnnouncement { id: string; title: string; message: string; tone: 'info' | 'warning' | 'success' }
@@ -19,6 +20,8 @@ interface Catalog {
   at: number;
   liveMenu: boolean;
   banners: LiveBanner[];
+  /** Top video, newest choice first. Missing in copies saved by older versions. */
+  heroes: Hero[];
   announcements: LiveAnnouncement[];
   sections: LiveSection[];
   items: LiveItem[];
@@ -27,7 +30,7 @@ interface Catalog {
 const KEY = 'minto_live_catalog_v1';
 const MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 
-const EMPTY: Catalog = { v: 1, at: 0, liveMenu: false, banners: [], announcements: [], sections: [], items: [] };
+const EMPTY: Catalog = { v: 1, at: 0, liveMenu: false, banners: [], heroes: [], announcements: [], sections: [], items: [] };
 
 function readCache(): Catalog {
   try {
@@ -84,7 +87,7 @@ export const useLiveContentStore = create<LiveContentState>((set, get) => ({
       if (!next || next.v !== 1 || (next as any).error) return;
       const prev = get().catalog;
       const menuSame = JSON.stringify([prev.liveMenu, prev.items]) === JSON.stringify([next.liveMenu, next.items]);
-      const same = menuSame && JSON.stringify([prev.banners, prev.announcements, prev.sections]) === JSON.stringify([next.banners, next.announcements, next.sections]);
+      const same = menuSame && JSON.stringify([prev.banners, prev.heroes, prev.announcements, prev.sections]) === JSON.stringify([next.banners, next.heroes, next.announcements, next.sections]);
       if (same) return;
       try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage full: still apply for this visit */ }
       if (!menuSame) applyLiveMenu(next.items, next.liveMenu);

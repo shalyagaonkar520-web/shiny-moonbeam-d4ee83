@@ -29,7 +29,7 @@ export default function LiveBanners() {
   };
 
   return (
-    <div className="max-w-xl lg:max-w-5xl mx-auto px-4 mt-3 space-y-2">
+    <div className="space-y-2">
       {announcements.map((a) => (
         <div key={a.id} role="status" className={`rounded-xl border px-3 py-2 text-sm ${TONES[a.tone] || TONES.info}`}>
           {a.title && <span className="font-bold">{a.title}</span>}

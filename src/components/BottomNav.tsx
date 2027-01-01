@@ -13,13 +13,13 @@ export default function BottomNav() {
   if (location.pathname.startsWith('/admin/') || location.pathname.startsWith('/partner')) return null;
 
   return (
-    <nav className="safe-bottom fixed bottom-0 left-0 right-0 z-[100] bg-white/95 backdrop-blur-xl border-t border-rose-100 shadow-[0_-4px_25px_rgba(244,63,94,0.06)] py-1.5 px-4 sm:px-6">
+    <nav className="safe-bottom fixed bottom-0 left-0 right-0 z-[100] bg-white/95 backdrop-blur-xl border-t border-rose-100 shadow-[0_-4px_25px_rgba(244,63,94,0.06)] py-1.5 px-3 sm:px-6">
       <div className="max-w-md mx-auto flex items-center justify-between">
         
         {/* 1. Food (Home) */}
         <Link 
           to="/" 
-          className={`flex flex-col items-center gap-0.5 py-1 px-3 transition-colors ${
+          className={`flex flex-col items-center gap-0.5 py-1 px-1.5 min-[360px]:px-3 whitespace-nowrap transition-colors ${
             isActive('/') ? 'text-[#e11d48]' : 'text-gray-400 hover:text-gray-700'
           }`}
         >
@@ -32,7 +32,7 @@ export default function BottomNav() {
         {/* 2. Cakes & B'day (Redirects to /bulk celebration page) */}
         <Link 
           to="/bulk" 
-          className={`flex flex-col items-center gap-0.5 py-1 px-3 transition-colors ${
+          className={`flex flex-col items-center gap-0.5 py-1 px-1.5 min-[360px]:px-3 whitespace-nowrap transition-colors ${
             isActive('/bulk') ? 'text-[#e11d48]' : 'text-gray-400 hover:text-gray-700'
           }`}
         >
@@ -45,7 +45,7 @@ export default function BottomNav() {
         {/* 3. Cart */}
         <Link 
           to="/checkout" 
-          className={`flex flex-col items-center gap-0.5 py-1 px-3 transition-colors relative ${
+          className={`flex flex-col items-center gap-0.5 py-1 px-1.5 min-[360px]:px-3 whitespace-nowrap transition-colors relative ${
             isActive('/checkout') ? 'text-[#e11d48]' : 'text-gray-400 hover:text-gray-700'
           }`}
         >
@@ -65,7 +65,7 @@ export default function BottomNav() {
         {/* 4. Track orders */}
         <Link 
           to="/track" 
-          className={`flex flex-col items-center gap-0.5 py-1 px-3 transition-colors ${
+          className={`flex flex-col items-center gap-0.5 py-1 px-1.5 min-[360px]:px-3 whitespace-nowrap transition-colors ${
             location.pathname.startsWith('/track') ? 'text-[#e11d48]' : 'text-gray-400 hover:text-gray-700'
           }`}
         >
@@ -78,7 +78,7 @@ export default function BottomNav() {
         {/* 5. Account (Profile) */}
         <Link 
           to="/profile" 
-          className={`flex flex-col items-center gap-0.5 py-1 px-3 transition-colors ${
+          className={`flex flex-col items-center gap-0.5 py-1 px-1.5 min-[360px]:px-3 whitespace-nowrap transition-colors ${
             isActive('/profile') ? 'text-[#e11d48]' : 'text-gray-400 hover:text-gray-700'
           }`}
         >

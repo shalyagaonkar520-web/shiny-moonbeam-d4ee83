@@ -174,7 +174,7 @@ export default function BulkOrderPage() {
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2 }}
           >
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-5">
+            <div className="dish-shelf">
               {(
                 activeCategory === 'Normal' ? NORMAL_CAKES :
                 activeCategory === 'Ice Cake' ? ICE_CAKES :

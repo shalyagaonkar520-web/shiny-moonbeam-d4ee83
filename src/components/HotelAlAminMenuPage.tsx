@@ -437,7 +437,7 @@ export default function HotelAlAminMenuPage() {
                 </div>
 
                 {/* Dish Cards Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+                <div className="dish-shelf">
                   {category.items.map((item) => {
                     const inCart = cartItems.find((ci) => ci.id === item.id || ci.name === item.name);
                     const isBestseller = item.isTopPick || (item.fires && item.fires >= 2);
