@@ -9,6 +9,7 @@
 //   move     another hotel made it; amount = what to pay that hotel, if agreed
 //   pay      pay the hotel this amount for the order instead of its prices
 //   extra    add to or take off a hotel's day (amount may be negative)
+//   price    a dish's hotel price was changed (the price itself is in hotelRates)
 
 import { countsAsOrder, istDateKey } from './_alaminReport.js';
 
@@ -137,6 +138,36 @@ export function applyFixes(orders, fixes) {
     const e = byOrder.get(o.id);
     return e ? { ...o, hotelId: e.hotelId || o.hotelId, hotelName: e.hotelName || o.hotelName, hotelPay: e.pay, excluded: e.excluded || null } : o;
   });
+}
+
+/** Saved prices with one dish changed; `price` null goes back to the hotel-wide rule. */
+export function withPrice(saved, hotelId, dish, price) {
+  const r = ratesFor(saved, hotelId);
+  const dishes = { ...r.dishes };
+  if (price === null || price === undefined) delete dishes[slugOf(dish)];
+  else dishes[slugOf(dish)] = price;
+  return { mode: r.mode || 'unset', value: num(r.value), dishes };
+}
+
+/** One hotel's day line by line, at its own prices, with corrections applied. */
+export function hotelDay({ orders, fixes = [], rates = {}, saved = [] }, hotelId) {
+  const mine = applyFixes(orders, fixes).filter((o) => isReal(o) && !o.excluded && o.hotelId === hotelId);
+  const rows = new Map();
+  for (const o of mine.filter((x) => typeof x.hotelPay !== 'number')) {
+    for (const i of o.items || []) {
+      const rate = priceAt(ratesFor(rates, hotelId), i.name, num(i.price));
+      const k = `${slugOf(i.name)}|${rate}`;
+      const row = rows.get(k) || { name: String(i.name), rate, qty: 0 };
+      row.qty += qtyOf(i);
+      rows.set(k, row);
+    }
+  }
+  const dishes = [...rows.values()].sort((a, b) => (b.rate || 0) * b.qty - (a.rate || 0) * a.qty || a.name.localeCompare(b.name));
+  const agreed = mine.filter((o) => typeof o.hotelPay === 'number');
+  const extras = fixes.filter((f) => !f.undone && f.kind === 'extra' && f.hotelId === hotelId);
+  const worked = dishes.reduce((s, d) => s + (d.rate || 0) * d.qty, 0) + agreed.reduce((s, o) => s + o.hotelPay, 0) + extras.reduce((s, f) => s + num(f.amount), 0);
+  const total = computeMoney({ orders, fixes, rates, saved }).hotels.find((h) => h.id === hotelId)?.pay || 0;
+  return { orders: mine.length, dishes, agreed, extras, total, panelExtra: total - worked };
 }
 
 /** Later orders that look the same as an earlier one: same phone, hotel and dishes within an hour. */

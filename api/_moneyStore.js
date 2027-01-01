@@ -10,6 +10,8 @@
 const QUESTION_MS = 10 * 60 * 1000;
 const PENDING_MS = 24 * 60 * 60 * 1000;
 
+import { withPrice } from './_hotelAccounts.js';
+
 export function moneyStore(db) {
   if (!db) throw new Error('database not configured');
   const rows = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
@@ -31,6 +33,11 @@ export function moneyStore(db) {
       const p = snap.data();
       if (!p || p.status !== 'open' || !Array.isArray(p.fixes)) return 'gone';
       if (now.getTime() - Date.parse(p.at) > PENDING_MS) return 'expired';
+      const prices = p.fixes.filter((f) => f.kind === 'price');
+      const ids = [...new Set(prices.map((f) => f.hotelId))];
+      const now0 = Object.fromEntries((await Promise.all(ids.map((h) => t.get(db.collection('hotelRates').doc(h))))).filter((s) => s.exists).map((s) => [s.id, s.data()]));
+      for (const f of prices) now0[f.hotelId] = withPrice(now0, f.hotelId, f.dish, f.amount);
+      for (const h of ids) t.set(db.collection('hotelRates').doc(h), { ...now0[h], updatedAt: now, updatedBy: 'telegram' });
       p.fixes.forEach((f, i) => t.set(db.collection('accountFixes').doc(`${id}-${i}`), {
         ...f, source: 'telegram', by, createdAt: new Date(now.getTime() + i).toISOString(), undone: false,
       }));
@@ -46,6 +53,13 @@ export function moneyStore(db) {
     undo: (id, by, now) => db.runTransaction(async (t) => {
       const snap = await t.get(db.collection('accountFixes').doc(id));
       if (!snap.exists || snap.data().undone) return 'gone';
+      const f = snap.data();
+      if (f.kind === 'price') {
+        const ref = db.collection('hotelRates').doc(f.hotelId);
+        const r = (await t.get(ref)).data();
+        if (!r || withPrice({ x: r }, 'x', f.dish, f.amount).dishes[f.dishKey] !== r.dishes?.[f.dishKey]) return 'changed';
+        t.set(ref, { ...withPrice({ x: r }, 'x', f.dish, f.oldAmount ?? null), updatedAt: now, updatedBy: 'telegram' });
+      }
       t.update(snap.ref, { undone: true, undoneBy: by, undoneAt: now.toISOString() });
       return 'undone';
     }),

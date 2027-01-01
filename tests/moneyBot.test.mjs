@@ -155,7 +155,36 @@ await test('other chats get nothing except their own id', async () => {
   await w.say('/id', 99); assert.match(w.last(), /99/);
 });
 
-await test('/alamin is left to its own handler', async () => { assert.equal(await world().say('/alamin'), false); });
+const press = async (w, label) => {
+  const b = w.sent.at(-1).reply_markup.inline_keyboard.flat().find((x) => x.text.includes(label));
+  assert.ok(b, `button ${label}`); assert.ok(Buffer.byteLength(b.callback_data) <= 64); await w.tap(b.callback_data);
+};
+await test('buttons: cancel an order from the hotel account', async () => {
+  const w = world(); await w.say('/hotels'); await press(w, 'Hotel Sankalpa: ₹200');
+  assert.match(w.last(), /Idli: 4 × ₹50 = <b>₹200/); assert.doesNotMatch(w.last(), /₹65|₹20\b/, 'no app price or delivery');
+  await press(w, 'Edit or cancel'); await press(w, '2. '); await press(w, 'Cancelled');
+  assert.match(w.last(), /Reason: Order was cancelled/); await press(w, 'Save');
+  assert.equal(w.fixes[0].orderId, 'B'); await w.say('/today'); assert.match(w.last(), /Gross sales: ₹370/);
+});
+await test('buttons: change what the hotel gets, reason asked when missing, stop leaves it', async () => {
+  const w = world(); await w.say('/today'); await press(w, 'Edit or cancel'); await press(w, '1. '); await press(w, 'Change what'); await w.say('stop');
+  assert.equal(w.question, null);
+  await w.say('/orders'); await w.say('/today'); await press(w, 'Edit or cancel'); await press(w, '1. '); await press(w, 'Change what');
+  await w.say('80'); assert.match(w.last(), /reason/); await w.say('2 plates were small'); await press(w, 'Save');
+  assert.equal(w.fixes[0].amount, 80); assert.equal(w.fixes[0].reason, '2 plates were small'); assert.equal(w.prompts.length, 0);
+});
+await test('buttons: another hotel, other reason, take off money, dish price', async () => {
+  const w = world(); const open = async (n) => { await w.say('/today'); await press(w, 'Edit or cancel'); await press(w, n); };
+  await open('4. '); await press(w, 'another hotel'); await press(w, 'Mumtaz'); await w.say('al amin was closed'); assert.match(w.last(), /How much should I give Hotel Mumtaz/);
+  await w.say('₹220, al amin was closed'); await press(w, 'Save'); assert.deepEqual([w.fixes[0].kind, w.fixes[0].amount, w.fixes[0].reason], ['move', 220, 'al amin was closed']);
+  await open('1. '); await press(w, 'other reason'); await w.say('staff food 2'); await press(w, 'Save'); assert.equal(w.fixes[1].reason, 'staff food 2');
+  await w.say('/hotels'); await press(w, 'Sankalpa'); await press(w, 'Take off'); await w.say('30 advance'); await press(w, 'Save'); assert.equal(w.fixes[2].amount, -30);
+  await w.say('/hotels'); await press(w, 'Sankalpa'); await press(w, 'dish price'); await press(w, 'Idli'); await w.say('40 new rate');
+  assert.match(w.last(), /To hotels: ₹290 → <b>₹270/); await press(w, 'Save'); assert.equal(w.fixes[3].dishKey, 'idli');
+});
+await test('/alamin shows corrections', async () => {
+  const w = world({ rates: { al_amin: { mode: 'rupees', value: 50, dishes: {} } } }); await w.say('/alamin'); assert.match(w.last(), /TOTAL: ₹150/);
+});
 
 await test('AI down: says so and changes nothing', async () => {
   const w = world({ answers: [Object.assign(new Error('x'), { code: 'BAD_KEY' })] });

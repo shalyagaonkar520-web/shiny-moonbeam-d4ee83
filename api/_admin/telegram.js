@@ -10,8 +10,8 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { adminDb } from '../_firebaseAdmin.js';
-import { handleUpdate } from '../_alaminReport.js';
-import { handleMoney } from '../_moneyBot.js';
+import { handleUpdate, istDayRange } from '../_alaminReport.js';
+import { handleMoney, hotelText } from '../_moneyBot.js';
 import { moneyStore } from '../_moneyStore.js';
 import { askModel } from '../_ai.js';
 
@@ -35,20 +35,6 @@ export async function allowedChat(update, ask = call) {
   if (chat.startsWith('-') || process.env.TELEGRAM_OWNER_CHAT_ID || !group.startsWith('-')) return '';
   const member = await ask('getChatMember', { chat_id: group, user_id: Number(chat) });
   return ['creator', 'administrator'].includes(member?.status) ? chat : '';
-}
-
-async function loadOrders(startIso, endIso) {
-  if (!adminDb) throw new Error('database not configured');
-  // One range filter on createdAt only (no composite index needed); the
-  // hotel filter is applied in memory.
-  const snap = await adminDb.collection('orders').where('createdAt', '>=', startIso).where('createdAt', '<', endIso).get();
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-}
-
-/** Al Amin's prices as saved in the panel; null until the owner saves them. */
-async function loadRates() {
-  const snap = await adminDb.collection('hotelRates').doc('al_amin').get();
-  return snap.exists ? snap.data() : null;
 }
 
 export async function call(method, payload) {
@@ -107,7 +93,11 @@ export default async function telegram(req, res) {
       return res.status(200).json({ ok: true });
     }
     if (!(await handleMoney(req.body, { chatId: allowed || moneyChat(), call, db, ask: askModel, status, now }))) {
-      await handleUpdate(req.body, { chatId: allowed || process.env.TELEGRAM_CHAT_ID, loadOrders, loadRates, call });
+      await handleUpdate(req.body, { chatId: allowed || process.env.TELEGRAM_CHAT_ID, call, report: async (day) => {
+        const { start, end } = istDayRange(day);
+        const [orders, fixes, rates, saved] = await Promise.all([db.orders(start, end), db.fixes(day, day), db.rates(), db.savedDays(day, day)]);
+        return hotelText({ orders, fixes, rates, saved }, 'al_amin', day, now);
+      } });
     }
   } catch (err) {
     // Always 200 once authenticated: a non-200 makes Telegram retry the same update.

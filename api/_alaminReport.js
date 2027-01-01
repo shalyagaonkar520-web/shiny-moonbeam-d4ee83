@@ -210,6 +210,7 @@ export function dayKeyboard(now = new Date()) {
  *   loadOrders   async (startIso, endIso) => order documents created in that range
  *   loadRates    optional async () => the panel's saved hotel prices, or null
  *   call         async (method, payload) => void, a Telegram Bot API call
+ *   report       optional async (dateKey) => message text, used instead of the two loaders
  *   now          optional Date
  */
 export async function handleUpdate(update, deps) {
@@ -234,8 +235,9 @@ export async function handleUpdate(update, deps) {
   } else return 'ignored';
 
   const { start, end } = istDayRange(dateKey);
-  const report = computeAlAmin(await deps.loadOrders(start, end), deps.loadRates ? await deps.loadRates() : null);
-  const text = formatReport(report, dateKey, now);
+  const text = deps.report
+    ? await deps.report(dateKey)
+    : formatReport(computeAlAmin(await deps.loadOrders(start, end), deps.loadRates ? await deps.loadRates() : null), dateKey, now);
   const reply_markup = dayKeyboard(now);
 
   if (cb) {

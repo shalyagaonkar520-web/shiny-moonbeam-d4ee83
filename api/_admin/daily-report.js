@@ -5,7 +5,7 @@
 
 import { adminDb, adminProblems } from '../_firebaseAdmin.js';
 import { istDateKey } from '../_alaminReport.js';
-import { dailyText } from '../_moneyBot.js';
+import { dailyText, dayButtons } from '../_moneyBot.js';
 import { moneyStore } from '../_moneyStore.js';
 import { call, moneyChat } from './telegram.js';
 
@@ -15,7 +15,7 @@ export async function sendDaily({ db, chatId, call: send, now = new Date() }) {
   const day = istDateKey(now);
   if (!(await db.once('botReports', day, now))) return 'already sent';
   try {
-    const ok = await send('sendMessage', { chat_id: chatId, text: await dailyText(db, now), parse_mode: 'HTML' });
+    const ok = await send('sendMessage', { chat_id: chatId, text: await dailyText(db, now), parse_mode: 'HTML', reply_markup: { inline_keyboard: dayButtons(day) } });
     if (!ok) throw new Error('telegram refused the report');
     return 'sent';
   } catch (err) {
