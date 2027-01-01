@@ -528,6 +528,7 @@ export default function LandingPage() {
   }), [allProducts, dietFilter, priceCap, searchTerms, selectedMindCategory, selectedCategoryTab]);
 
   // Search puts dishes whose name matches first; price sort overrides that.
+  // Inside a category the cheapest dish leads and combo offers come last.
   const filteredProducts = useMemo(() => {
     const nameRank = (item: any) => {
       if (!searchTerms.length) return 0;
@@ -538,8 +539,9 @@ export default function LandingPage() {
     return priceSort === 'low' ? [...matchedProducts].sort((a, b) => a.price - b.price)
       : priceSort === 'high' ? [...matchedProducts].sort((a, b) => b.price - a.price)
       : searchTerms.length ? [...matchedProducts].sort((a, b) => nameRank(a) - nameRank(b))
+      : selectedMindCategory && selectedMindCategory !== 'combos' ? [...matchedProducts].sort((a, b) => Number(a.category === 'Combos') - Number(b.category === 'Combos') || a.price - b.price)
       : matchedProducts;
-  }, [matchedProducts, priceSort, searchTerms]);
+  }, [matchedProducts, priceSort, searchTerms, selectedMindCategory]);
 
   const visibleProducts = filteredProducts.slice(0, visibleCount);
   const hasMoreProducts = filteredProducts.length > visibleCount;
@@ -747,8 +749,8 @@ export default function LandingPage() {
             </div>
           </div>
           <TopBar cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory}>{filterBar}</TopBar>
-          <div className="bg-white border-b border-gray-200 pt-3 pb-3.5">
-            <div className="max-w-6xl mx-auto px-4">
+          <div className="max-w-6xl mx-auto mt-3 sm:px-4">
+            <div className="home-wave bg-[#1d4ed8] text-white px-5 pt-5 pb-6">
               <HotelIcons
                 hotels={hotelRow.map((h) => ({ id: h.id, name: h.name.replace(/ Center$/, ''), image: (HOTEL_COVERS[h.id] || h.image).replace('/covers/', '/covers/s/'), status: hotelStatus(h.id) }))}
                 onOpen={(id) => { const h = PARTNER_HOTELS.find((x) => x.id === id); if (h) handleHotelClick(h); }}

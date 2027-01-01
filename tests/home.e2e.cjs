@@ -92,12 +92,19 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     await page.waitForTimeout(1200);
     const picked = await page.evaluate(() => ({ first: Math.round((document.querySelector('main main article') || document.body).getBoundingClientRect().top), bar: Math.round(document.querySelector('.home-bar').getBoundingClientRect().bottom) }));
     check(picked.first >= picked.bar && picked.first < height, `${tag}: a name tapped on top shows its dishes ${JSON.stringify(picked)}`);
+    await page.locator('.home-names').getByRole('button', { name: 'Biryani', exact: true }).click();
+    await page.waitForTimeout(900);
+    for (let n = 0; n < 12 && await page.getByRole('button', { name: /^Show more dishes/ }).count(); n++) { await page.getByRole('button', { name: /^Show more dishes/ }).evaluate((b) => b.click()); await page.waitForTimeout(120); }
+    const order = await page.evaluate(() => [...document.querySelectorAll('main main article')].map((a) => ({ combo: !!a.querySelector('button[aria-label*="Combo: "]'), price: Number(a.textContent.match(/₹(\d+)/)[1]) })));
+    const plain = order.filter((d) => !d.combo), firstCombo = order.findIndex((d) => d.combo);
+    check(plain.length > 0 && plain.every((d, i) => !i || d.price >= plain[i - 1].price) && (firstCombo < 0 || firstCombo === plain.length), `${tag}: Biryani starts with the cheapest, combos last (${plain.length} dishes from ₹${plain[0]?.price}, ${order.length - plain.length} combos)`);
+    if (SHOTS) { await page.evaluate(() => window.scrollTo({ top: 560, behavior: 'instant' })); await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/bir-${width}.png` }); }
     await page.locator('.home-names').getByRole('button', { name: 'All', exact: true }).click();
     await page.waitForTimeout(700);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.waitForTimeout(300);
     const icons = await page.evaluate(() => { const r = [...document.querySelectorAll('.hotel-icon')]; const b = document.querySelector('.home-bar').getBoundingClientRect(); return { count: r.length, below: r[0]?.getBoundingClientRect().top - b.bottom, broken: r.filter((x) => { const i = x.querySelector('img'); return i.complete && !i.naturalWidth; }).length, namesHidden: getComputedStyle(document.querySelector('.home-names')).visibility, quickOver: innerWidth < 768 && getComputedStyle(document.querySelector('button[aria-label="Quick Order"]')).visibility !== 'hidden' }; });
-    check(icons.count === 10 && icons.below >= 0 && icons.below < 40 && !icons.broken && !icons.quickOver && icons.namesHidden === 'hidden', `${tag}: round hotel icons sit just below the filters ${JSON.stringify(icons)}`);
+    check(icons.count === 10 && icons.below >= 0 && icons.below < 90 && !icons.broken && !icons.quickOver && icons.namesHidden === 'hidden', `${tag}: round hotel icons sit just below the filters ${JSON.stringify(icons)}`);
     if (SHOTS) {
       // One screen at a time: far-off sections are not painted in a full-page picture.
       for (let n = 1; n <= 4; n++) { await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), n * (height - 90)); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/s${n}-${width}.png` }); }
