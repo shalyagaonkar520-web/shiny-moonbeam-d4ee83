@@ -84,11 +84,20 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     const bar = await page.evaluate(async () => {
       window.scrollTo({ top: 1800, behavior: 'instant' });
       await new Promise((r) => setTimeout(r, 500));
-      const b = document.querySelector('.home-bar').getBoundingClientRect();
-      return { top: b.top, share: b.height / innerHeight, hotels: document.querySelectorAll('[data-hotel-card]').length };
+      const b = document.querySelector('.home-bar').getBoundingClientRect(), n = document.querySelector('.home-names').getBoundingClientRect();
+      return { top: n.top, gap: Math.round(b.top - n.bottom), photos: document.querySelectorAll('.home-bar img').length, names: getComputedStyle(document.querySelector('.home-names')).opacity, share: (b.bottom - n.top) / innerHeight, hotels: document.querySelectorAll('[data-hotel-card]').length };
     });
-    check(bar.top === 0 && bar.share < 0.3, `${tag}: filters stay on top without filling the screen ${JSON.stringify(bar)}`);
+    check(bar.top === 0 && bar.gap === 0 && bar.photos === 0 && bar.names === '1' && bar.share < 0.2, `${tag}: names and filters stay on top, without photos ${JSON.stringify(bar)}`);
+    await page.locator('.home-names').getByRole('button', { name: 'Chats', exact: true }).click();
+    await page.waitForTimeout(1200);
+    const picked = await page.evaluate(() => ({ first: Math.round((document.querySelector('main main article') || document.body).getBoundingClientRect().top), bar: Math.round(document.querySelector('.home-bar').getBoundingClientRect().bottom) }));
+    check(picked.first >= picked.bar && picked.first < height, `${tag}: a name tapped on top shows its dishes ${JSON.stringify(picked)}`);
+    await page.locator('.home-names').getByRole('button', { name: 'All', exact: true }).click();
+    await page.waitForTimeout(700);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.waitForTimeout(300);
+    const icons = await page.evaluate(() => { const r = [...document.querySelectorAll('.hotel-icon')]; const b = document.querySelector('.home-bar').getBoundingClientRect(); return { count: r.length, below: r[0]?.getBoundingClientRect().top - b.bottom, broken: r.filter((x) => { const i = x.querySelector('img'); return i.complete && !i.naturalWidth; }).length, namesHidden: getComputedStyle(document.querySelector('.home-names')).visibility, quickOver: innerWidth < 768 && getComputedStyle(document.querySelector('button[aria-label="Quick Order"]')).visibility !== 'hidden' }; });
+    check(icons.count === 10 && icons.below >= 0 && icons.below < 40 && !icons.broken && !icons.quickOver && icons.namesHidden === 'hidden', `${tag}: round hotel icons sit just below the filters ${JSON.stringify(icons)}`);
     if (SHOTS) {
       // One screen at a time: far-off sections are not painted in a full-page picture.
       for (let n = 1; n <= 4; n++) { await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), n * (height - 90)); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/s${n}-${width}.png` }); }

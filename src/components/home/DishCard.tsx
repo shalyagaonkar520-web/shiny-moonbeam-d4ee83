@@ -46,7 +46,7 @@ function AddButton({ product, onAdd }: { product: any; onAdd: (p: any) => void }
 function Price({ product }: { product: any }) {
   const offer = (product.originalPrice ?? 0) > product.price;
   return (
-    <p className="flex items-center gap-1.5 text-base font-black text-gray-900 leading-none">
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-base font-black text-gray-900 leading-none">
       {offer ? <span className="home-ticket">₹{product.price}</span> : <span>₹{product.price}</span>}
       {offer && <s className="text-xs font-semibold text-gray-500">₹{product.originalPrice}</s>}
     </p>
@@ -61,15 +61,15 @@ function DishCard({ product, onAdd, layout = 'tile', sub }: Props) {
   if (layout === 'row') {
     return (
       <article className="dish-card-cv flex gap-3 bg-white rounded-3xl border border-rose-100 p-2.5">
-        <div className="relative w-28 h-28 shrink-0 rounded-2xl overflow-hidden bg-rose-50">
+        <div className="relative w-24 h-24 min-[360px]:w-28 min-[360px]:h-28 shrink-0 rounded-2xl overflow-hidden bg-rose-50">
           <DishImage src={product.image} alt="" className="w-full h-full object-cover" />
         </div>
         <div className="min-w-0 flex-1 py-1 flex flex-col">
           <h3 className="text-[15px] font-bold text-gray-900 leading-snug line-clamp-3"><span className="inline-block align-[1px] mr-1.5"><VegMark veg={product.isVeg} /></span>{name}</h3>
           {hotel && <p className={`text-xs text-gray-600 font-medium mt-0.5 ${sub ? 'line-clamp-2' : 'truncate'}`}>{hotel}</p>}
           <div className="mt-auto pt-1 flex items-end justify-between gap-2">
-            <div className="pb-2"><Price product={product} /></div>
-            <AddButton product={product} onAdd={onAdd} />
+            <div className="min-w-0 pb-2"><Price product={product} /></div>
+            <div className="shrink-0"><AddButton product={product} onAdd={onAdd} /></div>
           </div>
         </div>
       </article>

@@ -50,6 +50,7 @@ async function context(browser, { savedDetails, location = LOC }) {
 async function pickBiryani(p) {
   await p.goto(BASE + '/', { waitUntil: 'load' });
   await p.waitForTimeout(4000);
+  await p.evaluate(() => window.scrollTo({ top: 400, behavior: 'instant' })); // on phones the button waits for a scroll
   await p.getByRole('button', { name: 'Quick Order' }).click();
   const dlg = p.getByRole('dialog');
   await dlg.getByRole('button', { name: 'English' }).click();

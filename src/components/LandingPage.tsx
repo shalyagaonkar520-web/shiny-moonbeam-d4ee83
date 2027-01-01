@@ -28,6 +28,8 @@ import HomeHero from './home/HomeHero';
 import Rail from './home/Rail';
 import DishCard from './home/DishCard';
 import FilterRow from './home/FilterRow';
+import TopBar from './home/TopBar';
+import HotelIcons from './home/HotelIcons';
 import CategoryCards, { type CategoryCard } from './home/CategoryCards';
 import { HOTEL_COVERS } from '../data/hotelCovers';
 import { pickHero } from '../data/heroes';
@@ -623,7 +625,7 @@ export default function LandingPage() {
     openCategory(id);
     // Tapped from the bar that stays on top: show the result from its start.
     const top = categoriesRef.current?.getBoundingClientRect().top ?? 0;
-    if (top < 0) scrollTo(categoriesRef);
+    if (top < 108) scrollTo(categoriesRef);
   };
   const seeAll = (id: string) => {
     if (id === 'under149') {
@@ -736,17 +738,27 @@ export default function LandingPage() {
         </div>
       </HomeHero>
 
-      {/* Categories and filters stay on top, on solid white, while the page scrolls. */}
-      <div ref={categoriesRef} aria-hidden="true" />
+      {/* The picture cards scroll away; their names and the filters stay on top. */}
       {!searching && (
-        <div className="home-bar sticky top-0 z-30 bg-white border-b border-gray-200 pt-[calc(8px+env(safe-area-inset-top,0px))] pb-2.5">
-          <div className="max-w-6xl mx-auto px-4">
-            <CategoryCards cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory} />
-            <div className="mt-2">{filterBar}</div>
+        <>
+          <div className="bg-white pt-2">
+            <div className="max-w-6xl mx-auto px-4">
+              <CategoryCards cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory} />
+            </div>
           </div>
-        </div>
+          <TopBar cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory}>{filterBar}</TopBar>
+          <div className="bg-white border-b border-gray-200 pt-3 pb-3.5">
+            <div className="max-w-6xl mx-auto px-4">
+              <HotelIcons
+                hotels={hotelRow.map((h) => ({ id: h.id, name: h.name.replace(/ Center$/, ''), image: (HOTEL_COVERS[h.id] || h.image).replace('/covers/', '/covers/s/'), status: hotelStatus(h.id) }))}
+                onOpen={(id) => { const h = PARTNER_HOTELS.find((x) => x.id === id); if (h) handleHotelClick(h); }}
+              />
+            </div>
+          </div>
+        </>
       )}
 
+      <div ref={categoriesRef} aria-hidden="true" className="scroll-mt-[108px]" />
       <main className="max-w-6xl mx-auto px-3 sm:px-4 mt-4 space-y-4">
         {searching ? (
           <section className={CARD}>
@@ -773,7 +785,7 @@ export default function LandingPage() {
               <>
                 <LiveBanners />
 
-                <div ref={bestsellersRef} className="scroll-mt-[190px] space-y-4">
+                <div ref={bestsellersRef} className="scroll-mt-[124px] space-y-4">
                 {shelves.filter((s) => s.id === 'under149' || s.id === 'combos').map((s) => (
                   <div key={s.id} className={CARD}>
                     <Rail title={s.title} rows={s.rows} onSeeAll={() => seeAll(s.id)} className="home-row">
@@ -867,7 +879,7 @@ export default function LandingPage() {
               </>
             )}
 
-            <section ref={allDishesRef} className={`${CARD} scroll-mt-[190px]`}>
+            <section ref={allDishesRef} className={`${CARD} scroll-mt-[124px]`}>
               <div className="flex items-baseline justify-between gap-3 mb-3">
                 <h2 className="text-gray-900 font-black text-xl sm:text-2xl tracking-tight">
                   {selectedMindCategory ? WHATS_ON_YOUR_MIND.find((c) => c.id === selectedMindCategory)?.name : 'All dishes'}
