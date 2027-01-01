@@ -74,6 +74,14 @@ export default async function telegram(req, res) {
     return res.status(401).json({ error: 'unauthorized' });
   }
   try {
+    if (!adminDb) {
+      // Without this the bot would just stay silent.
+      const chat = String(req.body?.message?.chat?.id ?? '');
+      if (chat && (chat === moneyChat() || chat === process.env.TELEGRAM_CHAT_ID) && req.body.message.text) {
+        await call('sendMessage', { chat_id: chat, text: 'I cannot read the orders yet. FIREBASE_CLIENT_EMAIL and FIREBASE_PRIVATE_KEY are missing or wrong in Vercel.' });
+      }
+      return res.status(200).json({ ok: true });
+    }
     const db = moneyStore(adminDb);
     const now = new Date();
     // Reading a message can take a while, and Telegram resends what it thinks was lost.

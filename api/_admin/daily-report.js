@@ -27,7 +27,8 @@ export async function sendDaily({ db, chatId, call: send, now = new Date() }) {
 export default async function dailyReport(req, res) {
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'unauthorized' });
-  if (!process.env.TELEGRAM_BOT_TOKEN || !moneyChat()) return res.status(503).json({ error: 'not configured' });
+  const missing = [!process.env.TELEGRAM_BOT_TOKEN && 'TELEGRAM_BOT_TOKEN', !moneyChat() && 'TELEGRAM_CHAT_ID', !adminDb && 'FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY'].filter(Boolean);
+  if (missing.length) return res.status(503).json({ error: 'not configured', missing });
   try {
     return res.status(200).json({ result: await sendDaily({ db: moneyStore(adminDb), chatId: moneyChat(), call }) });
   } catch (err) {
