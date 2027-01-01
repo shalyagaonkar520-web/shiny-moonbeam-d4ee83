@@ -36,6 +36,29 @@ function Strip({ className, children }: { className: string; children: ReactNode
     return () => { el.removeEventListener('scroll', update); ro?.disconnect(); };
   }, [children]);
 
+  // The first time a line comes on screen it slides in: one line from the right,
+  // the next from the left. The whole line moves as one piece, outside the
+  // scroller, because moving the cards themselves made the line scroll and snap
+  // after them. Nothing is hidden by CSS, so an old browser just shows the line.
+  useEffect(() => {
+    const el = strip.current;
+    const line = el?.parentElement;
+    if (!el || !line?.animate || typeof IntersectionObserver === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      const fromRight = [...document.querySelectorAll('.home-strip')].indexOf(el) % 2 === 0;
+      const far = Math.min(el.clientWidth * 0.85, 520) * (fromRight ? 1 : -1);
+      line.animate(
+        [{ transform: `translateX(${far}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }],
+        { duration: 800, easing: 'cubic-bezier(.16,1,.3,1)' },
+      );
+    });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
   const go = (dir: 1 | -1) => strip.current?.scrollBy({ left: dir * strip.current.clientWidth * 0.8, behavior: 'smooth' });
   return (
     <div className="relative">
@@ -58,7 +81,7 @@ export default function Rail({ title, note, onSeeAll, seeAllLabel = 'See all', r
   return (
     // Bleeds 20px each side: sections are painted in isolation (index.css), so
     // anything outside the box, like the arrows, would be cut off.
-    <section aria-label={title || label} className="-mx-5 px-5">
+    <section aria-label={title || label} className="-mx-5 px-5 overflow-x-clip">
       {title && (
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="min-w-0">

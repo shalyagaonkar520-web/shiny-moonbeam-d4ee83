@@ -35,6 +35,22 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     check(m.playing, `${tag}: hero video plays`);
     check(m.small.length === 0, `${tag}: buttons are big enough to tap ${m.small.slice(0, 4).join(' | ')}`);
     check(errors.length === 0, `${tag}: no script errors ${errors[0] || ''}`);
+    // Dishes slide in from both sides, then rest in place.
+    const slide = await page.evaluate(async () => {
+      const strips = [...document.querySelectorAll('main .home-strip')].slice(0, 6);
+      const seen = new Set();
+      for (const s of strips) {
+        s.scrollIntoView({ block: 'center', behavior: 'instant' });
+        for (let i = 0; i < 12; i++) {
+          await new Promise((r) => requestAnimationFrame(r));
+          for (const t of strips) { const x = new DOMMatrix(getComputedStyle(t.parentElement).transform).m41; if (x > 5) seen.add('right'); if (x < -5) seen.add('left'); }
+        }
+      }
+      await new Promise((r) => setTimeout(r, 1400));
+      const stuck = strips.some((t) => t.scrollLeft > 0 || getComputedStyle(t.parentElement).opacity !== '1' || getComputedStyle(t.parentElement).transform !== 'none');
+      return { sides: [...seen].sort().join(), stuck, over: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+    });
+    check(slide.sides === 'left,right' && !slide.stuck && slide.over <= 0, `${tag}: dishes slide in from left and right ${JSON.stringify(slide)}`);
     // The two lines of a shelf scroll separately.
     const lines = await page.evaluate(async () => {
       const s = document.querySelector('section[aria-label^="Tasty picks"]');
@@ -51,12 +67,28 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     else check(lines.count === 2 && lines.b === 0 && (lines.a > 100 || lines.room <= 0), `${tag}: each line of dishes scrolls on its own ${JSON.stringify(lines)}`);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     for (const [name, mark] of [['Non-veg', 'Non-veg'], ['Veg', 'Veg']]) {
-      await page.locator('.home-top').getByRole('button', { name, exact: true }).click();
+      await page.locator('.home-bar').getByRole('button', { name, exact: true }).click();
       await page.waitForTimeout(250);
       const marks = await page.evaluate(() => [...new Set([...document.querySelectorAll('main article [role="img"][aria-label$="eg"]')].map((e) => e.getAttribute('aria-label')))]);
       check(marks.length === 0 || (marks.length === 1 && marks[0] === mark), `${tag}: ${name} shows only ${name} dishes ${marks}`);
     }
-    await page.locator('.home-top').getByRole('button', { name: 'All', exact: true }).click();
+    await page.locator('.home-bar').getByRole('button', { name: 'Veg', exact: true }).click();
+    for (const cap of [99, 149, 299]) {
+      await page.locator('.home-bar').getByRole('button', { name: `Under ₹${cap}`, exact: true }).click();
+      await page.waitForTimeout(250);
+      const top = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('main article p')].map((p) => Number(p.textContent.match(/^₹(\d+)/)?.[1] || 0))));
+      check(top <= cap, `${tag}: Under ₹${cap} shows nothing dearer (${top})`);
+      if (SHOTS && cap === 99) await page.screenshot({ path: `${SHOTS}/cap-${width}.png` });
+    }
+    await page.locator('.home-bar').getByRole('button', { name: 'Under ₹299', exact: true }).click();
+    const bar = await page.evaluate(async () => {
+      window.scrollTo({ top: 1800, behavior: 'instant' });
+      await new Promise((r) => setTimeout(r, 500));
+      const b = document.querySelector('.home-bar').getBoundingClientRect();
+      return { top: b.top, share: b.height / innerHeight, hotels: document.querySelectorAll('[data-hotel-card]').length };
+    });
+    check(bar.top === 0 && bar.share < 0.3, `${tag}: filters stay on top without filling the screen ${JSON.stringify(bar)}`);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     if (SHOTS) {
       // One screen at a time: far-off sections are not painted in a full-page picture.
       for (let n = 1; n <= 4; n++) { await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), n * (height - 90)); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/s${n}-${width}.png` }); }

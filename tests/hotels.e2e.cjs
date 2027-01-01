@@ -63,8 +63,13 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
         await page.waitForTimeout(150);
         const marks = await page.evaluate(() => [...new Set([...document.querySelectorAll('main article [role="img"][aria-label$="eg"]')].map((e) => e.getAttribute('aria-label')))]);
         check(marks.length === 1 && marks[0] === name, `${tag}: ${name} button`);
-        await page.locator('main').getByRole('button', { name: 'All', exact: true }).click();
+        await b.click();
       }
+      await page.locator('main').getByRole('button', { name: 'Under ₹99', exact: true }).click();
+      await page.waitForTimeout(150);
+      const top = await page.evaluate(() => Math.max(0, ...[...document.querySelectorAll('main article p')].map((p) => Number(p.textContent.match(/^₹(\d+)/)?.[1] || 0))));
+      check(top <= 99, `${tag}: Under ₹99 shows nothing dearer (${top})`);
+      await page.locator('main').getByRole('button', { name: 'Under ₹99', exact: true }).click();
       // The dish must reach the cart with the id and price the server knows.
       const add = page.locator('main article button[aria-label^="Add "]').first();
       if (!(await add.count())) { console.log(`SKIP  ${tag}: no dish on sale`); continue; }

@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import LiveBanners from './LiveBanners';
-import MenuFilterChips from './MenuFilterChips';
 import { useNavigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Search, ChevronDown, X, ShoppingBag, Phone, HelpCircle, MessageCircle, ChevronRight, Navigation
+  Search, ChevronDown, X, ShoppingBag, Phone, HelpCircle, MessageCircle, ChevronRight, Navigation, SquareCheckBig, BadgePercent
 } from 'lucide-react';
 import { useMenuStore } from '../store/menuStore';
 import { useCartStore } from '../store/cartStore';
@@ -28,7 +27,7 @@ import YellapurChooser from './YellapurChooser';
 import HomeHero from './home/HomeHero';
 import Rail from './home/Rail';
 import DishCard from './home/DishCard';
-import DietButtons from './home/DietButtons';
+import FilterRow from './home/FilterRow';
 import CategoryCards, { type CategoryCard } from './home/CategoryCards';
 import { HOTEL_COVERS } from '../data/hotelCovers';
 import { pickHero } from '../data/heroes';
@@ -270,14 +269,16 @@ const HOME_SHELVES: { id: string; title: string; rows: 1 | 2 }[] = [
   { id: 'drinks', title: 'Drinks and shakes', rows: 1 },
 ];
 const SHELF_SIZE = 14;
+/** White card on the grey page. Rails bleed 20px, hence px-5. */
+const CARD = 'bg-white rounded-[28px] px-5 py-5 shadow-[0_1px_3px_rgba(17,24,39,0.08)]';
 
-/** Takes one dish from each kitchen in turn. The owner's featured combos stay first. */
-function mixKitchens(items: any[]): any[] {
+/** Takes one dish from each kitchen (or category) in turn. The owner's featured combos stay first. */
+function mixKitchens(items: any[], keyOf = (i: any) => i.hotelId || 'al_amin'): any[] {
   const featured = FEATURED_COMBO_KEYS.flatMap((key) => items.find((i) => i.id === key) ?? []);
   const groups = new Map<string, any[]>();
   for (const i of items) {
     if (featured.includes(i)) continue;
-    const key = i.hotelId || 'al_amin';
+    const key = keyOf(i);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key)!.push(i);
   }
@@ -593,22 +594,40 @@ export default function LandingPage() {
     { id: null, name: 'All', image: '/cut/samosa.webp', from: null },
     ...WHATS_ON_YOUR_MIND.map((c) => ({ ...c, from: lowest(dietProducts.filter((i) => inMindCategory(c.id, i))) })),
   ], [dietProducts]);
+  // Under ₹99 / ₹149 / ₹299 and the sort apply to every shelf and hotel on the page.
+  const pickProducts = useMemo(() => {
+    const list = priceCap === null ? dietProducts : dietProducts.filter((i) => i.price <= priceCap);
+    return priceSort === 'low' ? [...list].sort((a, b) => a.price - b.price) : priceSort === 'high' ? [...list].sort((a, b) => b.price - a.price) : list;
+  }, [dietProducts, priceCap, priceSort]);
   // One shelf per craving. Dishes from different kitchens are mixed, so the
   // first cards are not all from the same hotel.
+  const arrange = (items: any[], keyOf?: (i: any) => string) => (priceSort === 'relevance' ? mixKitchens(items, keyOf) : items).slice(0, SHELF_SIZE);
   const shelves = useMemo(() => HOME_SHELVES.map((s) => ({
     ...s,
-    items: mixKitchens(dietProducts.filter((i) => (s.id === 'under149' ? i.price <= 149 && i.price >= 40 && i.category !== 'Combos' : (s.id === 'combos' || i.category !== 'Combos') && inMindCategory(s.id, i)))).slice(0, SHELF_SIZE),
-  })).filter((s) => s.items.length > 0), [dietProducts]);
+    title: s.id === 'under149' && priceCap === 99 ? 'Tasty picks under ₹99' : s.title,
+    items: arrange(pickProducts.filter((i) => (s.id === 'under149' ? i.price <= 149 && i.price >= 40 && i.category !== 'Combos' : (s.id === 'combos' || i.category !== 'Combos') && inMindCategory(s.id, i)))),
+  })).filter((s) => s.items.length > 0), [pickProducts]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Each open kitchen with its own dishes, one from every category in turn.
+  const hotelDishes = useMemo(() => {
+    const by = new Map<string, any[]>();
+    for (const i of pickProducts) { const k = i.hotelId || 'al_amin'; by.set(k, [...(by.get(k) || []), i]); }
+    return new Map([...by].map(([k, items]) => [k, { from: Math.min(...items.map((i) => i.price)), count: items.length, items: arrange(items, (i) => i.category) }]));
+  }, [pickProducts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollTo = (ref: { current: HTMLElement | null }) => window.setTimeout(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   const openCategory = (id: string | null) => {
     setSelectedMindCategory(id);
     setSelectedCategoryTab('All');
-    setPriceCap(null);
+  };
+  const pickCategory = (id: string | null) => {
+    openCategory(id);
+    // Tapped from the bar that stays on top: show the result from its start.
+    const top = categoriesRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) scrollTo(categoriesRef);
   };
   const seeAll = (id: string) => {
     if (id === 'under149') {
-      setPriceCap(149);
+      setPriceCap(priceCap === 99 ? 99 : 149);
       scrollTo(allDishesRef);
       return;
     }
@@ -639,6 +658,7 @@ export default function LandingPage() {
     openCategory(null);
     setSearchQuery('');
     setDietFilter('all');
+    setPriceCap(null);
     setPriceSort('relevance');
   };
   const dishList = (
@@ -656,11 +676,17 @@ export default function LandingPage() {
     </>
   );
   const filterBar = (
-    <MenuFilterChips priceSort={priceSort} onPriceSort={setPriceSort} priceCap={priceCap} onPriceCap={setPriceCap} diet={dietFilter} onDiet={setDietFilter} />
+    <FilterRow diet={dietFilter} onDiet={setDietFilter} priceCap={priceCap} onPriceCap={setPriceCap} priceSort={priceSort} onPriceSort={setPriceSort} />
   );
+  const hotelStatus = (id: string) => {
+    if (!isHotelOpen(id)) return 'Closed now';
+    if (id === GOLD_HOTEL_ID && !mmkOpen) return `Opens ${MMK_OPENS_AT_LABEL}`;
+    if (id === 'chetana-masalapuri-center' && !chatsOpen) return `Opens ${CHATS_OPENS_AT_LABEL}`;
+    return 'Open';
+  };
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-gradient-to-b from-[#fff5f7] via-[#fff9fb] to-white text-gray-900 font-sans pb-36">
+    <div className="min-h-screen overflow-x-clip bg-[#eff0f3] text-gray-900 font-sans pb-36">
       {/* In Yellapur: ask Food or Taxi first. */}
       <YellapurChooser />
 
@@ -708,12 +734,22 @@ export default function LandingPage() {
             )}
           </div>
         </div>
-        {!searching && <DietButtons value={dietFilter} onChange={setDietFilter} className="mt-3" />}
       </HomeHero>
 
-      <main className="max-w-6xl mx-auto px-4 mt-5 space-y-8">
+      {/* Categories and filters stay on top, on solid white, while the page scrolls. */}
+      <div ref={categoriesRef} aria-hidden="true" />
+      {!searching && (
+        <div className="home-bar sticky top-0 z-30 bg-white border-b border-gray-200 pt-[calc(8px+env(safe-area-inset-top,0px))] pb-2.5">
+          <div className="max-w-6xl mx-auto px-4">
+            <CategoryCards cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory} />
+            <div className="mt-2">{filterBar}</div>
+          </div>
+        </div>
+      )}
+
+      <main className="max-w-6xl mx-auto px-3 sm:px-4 mt-4 space-y-4">
         {searching ? (
-          <section>
+          <section className={CARD}>
             <div className="flex items-center justify-between gap-3 mb-3">
               <div className="min-w-0">
                 <h2 className="text-gray-900 font-black text-xl tracking-tight leading-tight">{filteredProducts.length} {filteredProducts.length === 1 ? 'dish' : 'dishes'} found</h2>
@@ -733,37 +769,32 @@ export default function LandingPage() {
           </section>
         ) : (
           <>
-            <div ref={categoriesRef} className="scroll-mt-3">
-              <CategoryCards cards={categoryCards} selected={selectedMindCategory} onSelect={openCategory} />
-            </div>
-
             {!selectedMindCategory && (
               <>
                 <LiveBanners />
 
-                <div ref={bestsellersRef} className="scroll-mt-4">
-                  {shelves.filter((s) => s.id === 'under149').map((s) => (
-                    <Rail key={s.id} title={s.title} rows={2} onSeeAll={() => seeAll(s.id)}>
+                <div ref={bestsellersRef} className="scroll-mt-[190px] space-y-4">
+                {shelves.filter((s) => s.id === 'under149' || s.id === 'combos').map((s) => (
+                  <div key={s.id} className={CARD}>
+                    <Rail title={s.title} rows={s.rows} onSeeAll={() => seeAll(s.id)} className="home-row">
                       {s.items.map((p) => <DishCard key={p.id} product={p} onAdd={addRef} />)}
                     </Rail>
-                  ))}
+                  </div>
+                ))}
                 </div>
 
-                <div ref={hotelsRef} className="scroll-mt-4">
+                <div ref={hotelsRef} className={CARD}>
                   <Rail title="Hotels near you" note={`${hotelRow.length} kitchens, one cart`} className="pb-1">
                     {hotelRow.map((hotel) => {
-                      const mmkBeforeOpening = hotel.id === GOLD_HOTEL_ID && !mmkOpen;
-                      const liveOpen = isHotelOpen(hotel.id) && !mmkBeforeOpening;
-                      const status = mmkBeforeOpening && isHotelOpen(hotel.id) ? `Opens ${MMK_OPENS_AT_LABEL}`
-                        : hotel.id === 'chetana-masalapuri-center' && liveOpen && !chatsOpen ? `Opens ${CHATS_OPENS_AT_LABEL}`
-                        : liveOpen ? 'Open' : 'Closed now';
+                      const status = hotelStatus(hotel.id);
+                      const liveOpen = status !== 'Closed now' && !(hotel.id === GOLD_HOTEL_ID && !mmkOpen);
                       return (
                         <button
                           key={hotel.id}
                           type="button"
                           onClick={() => handleHotelClick(hotel)}
                           aria-label={`${hotel.name}, ${status}`}
-                          className={`w-[clamp(220px,66vw,290px)] shrink-0 text-left rounded-3xl bg-white border overflow-hidden active:scale-[0.98] transition-transform cursor-pointer ${hotel.id === GOLD_HOTEL_ID ? 'border-amber-400' : 'border-rose-100'}`}
+                          className={`w-[clamp(220px,66vw,290px)] shrink-0 text-left rounded-3xl bg-white border overflow-hidden active:scale-[0.98] transition-transform cursor-pointer ${hotel.id === GOLD_HOTEL_ID ? 'border-amber-400' : 'border-gray-200'}`}
                         >
                           <span className="relative block aspect-[16/9] bg-rose-50">
                             <img src={hotel.image} alt="" loading="lazy" decoding="async" className={`w-full h-full object-cover ${liveOpen ? '' : 'opacity-60'}`} />
@@ -782,34 +813,61 @@ export default function LandingPage() {
                   </Rail>
                 </div>
 
-                {shelves.filter((s) => s.id !== 'under149').map((s, i) => (
-                  <React.Fragment key={s.id}>
+                {/* Only what is true at checkout: no platform fee, ever. */}
+                <div className="home-wave -mx-3 sm:mx-0 bg-[#e11d48] text-white px-4 py-6 flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-8 gap-y-2 text-[15px] sm:text-lg font-black">
+                  {['₹0 platform fee', 'No hidden charges', ...(freeDelivery ? ['Free delivery today'] : [])].map((t) => (
+                    <span key={t} className="inline-flex items-center gap-2"><SquareCheckBig className="w-5 h-5 text-[#ffe500]" strokeWidth={2.5} />{t}</span>
+                  ))}
+                </div>
+
+                {hotelRow.map((hotel) => {
+                  const menu = hotelDishes.get(hotel.id);
+                  if (!menu) return null;
+                  const status = hotelStatus(hotel.id);
+                  return (
+                    <div key={hotel.id} data-hotel-card={hotel.id} className={CARD}>
+                      <button type="button" onClick={() => handleHotelClick(hotel)} aria-label={`${hotel.name}, full menu`} className="w-full mb-4 flex items-start justify-between gap-3 text-left cursor-pointer">
+                        <span className="min-w-0">
+                          <span className="block text-xl sm:text-2xl font-black tracking-tight leading-tight">{hotel.name}</span>
+                          <span className="block text-sm font-medium text-gray-700 mt-1"><span className={`font-bold ${status === 'Open' ? 'text-emerald-700' : 'text-[#be123c]'}`}>{status}</span> • {hotel.tagline}</span>
+                          <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"><BadgePercent className="w-4 h-4 text-[#e11d48]" />Items from ₹{menu.from}</span>
+                        </span>
+                        <span className="shrink-0 w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center"><ChevronRight className="w-5 h-5" strokeWidth={2.5} /></span>
+                      </button>
+                      <Rail label={`${hotel.name} dishes`} className="home-row">
+                        {menu.items.map((p) => <DishCard key={p.id} product={p} onAdd={addRef} sub="" />)}
+                      </Rail>
+                    </div>
+                  );
+                })}
+
+                <Rail label="More from Minto" className="pb-1">
+                  {PROMOS.map((promo) => (
+                    <button key={promo.to} type="button" onClick={() => navigate(promo.to)} className={`relative w-[min(82vw,370px)] h-36 shrink-0 overflow-hidden rounded-3xl text-left cursor-pointer active:scale-[0.98] transition-transform ${promo.tone}`}>
+                      <span className="relative z-10 flex h-full w-[56%] flex-col justify-center pl-5">
+                        <span className="text-lg font-black leading-tight">{promo.title}</span>
+                        <span className="text-[13px] font-semibold leading-snug mt-1">{promo.line}</span>
+                        <span className="mt-2.5 inline-flex items-center gap-0.5 text-[13px] font-black">{promo.cta}<ChevronRight className="w-4 h-4" strokeWidth={3} /></span>
+                      </span>
+                      {promo.cut
+                        ? <img src={promo.image} alt="" loading="lazy" className="absolute -right-5 top-1/2 -translate-y-1/2 w-40 object-contain drop-shadow-lg" />
+                        : promo.image && <img src={promo.image} alt="" loading="lazy" className="absolute right-0 inset-y-0 w-[36%] h-full object-cover" />}
+                      {!promo.image && <span aria-hidden="true" className="absolute right-6 top-1/2 -translate-y-1/2 text-6xl">🧹</span>}
+                    </button>
+                  ))}
+                </Rail>
+
+                {shelves.filter((s) => s.id !== 'under149' && s.id !== 'combos').map((s) => (
+                  <div key={s.id} className={CARD}>
                     <Rail title={s.title} rows={s.rows} onSeeAll={() => seeAll(s.id)} className="home-row">
                       {s.items.map((p) => <DishCard key={p.id} product={p} onAdd={addRef} />)}
                     </Rail>
-                    {i === 1 && (
-                      <Rail label="More from Minto" className="pb-1">
-                        {PROMOS.map((promo) => (
-                          <button key={promo.to} type="button" onClick={() => navigate(promo.to)} className={`relative w-[min(82vw,370px)] h-36 shrink-0 overflow-hidden rounded-3xl text-left cursor-pointer active:scale-[0.98] transition-transform ${promo.tone}`}>
-                            <span className="relative z-10 flex h-full w-[56%] flex-col justify-center pl-5">
-                              <span className="text-lg font-black leading-tight">{promo.title}</span>
-                              <span className="text-[13px] font-semibold leading-snug mt-1">{promo.line}</span>
-                              <span className="mt-2.5 inline-flex items-center gap-0.5 text-[13px] font-black">{promo.cta}<ChevronRight className="w-4 h-4" strokeWidth={3} /></span>
-                            </span>
-                            {promo.cut
-                              ? <img src={promo.image} alt="" loading="lazy" className="absolute -right-5 top-1/2 -translate-y-1/2 w-40 object-contain drop-shadow-lg" />
-                              : promo.image && <img src={promo.image} alt="" loading="lazy" className="absolute right-0 inset-y-0 w-[36%] h-full object-cover" />}
-                            {!promo.image && <span aria-hidden="true" className="absolute right-6 top-1/2 -translate-y-1/2 text-6xl">🧹</span>}
-                          </button>
-                        ))}
-                      </Rail>
-                    )}
-                  </React.Fragment>
+                  </div>
                 ))}
               </>
             )}
 
-            <section ref={allDishesRef} className="scroll-mt-4">
+            <section ref={allDishesRef} className={`${CARD} scroll-mt-[190px]`}>
               <div className="flex items-baseline justify-between gap-3 mb-3">
                 <h2 className="text-gray-900 font-black text-xl sm:text-2xl tracking-tight">
                   {selectedMindCategory ? WHATS_ON_YOUR_MIND.find((c) => c.id === selectedMindCategory)?.name : 'All dishes'}
@@ -817,14 +875,13 @@ export default function LandingPage() {
                 <span className="text-sm font-bold text-gray-600">{filteredProducts.length} dishes</span>
               </div>
               {!selectedMindCategory && (
-                <div className="-mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar pb-3">
+                <div className="-mx-5 px-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-3">
                   {CATEGORY_TABS.filter((cat) => cat === 'All' || allProducts.some((i) => i.category === cat)).map((cat) => (
-                    <button key={cat} type="button" aria-pressed={selectedCategoryTab === cat} onClick={() => setSelectedCategoryTab(cat)} className={`shrink-0 text-sm font-bold px-4 min-h-11 rounded-full cursor-pointer transition-colors ${selectedCategoryTab === cat ? 'bg-[#e11d48] text-white' : 'bg-white text-gray-800 border border-rose-200 hover:bg-rose-50'}`}>{cat}</button>
+                    <button key={cat} type="button" aria-pressed={selectedCategoryTab === cat} onClick={() => setSelectedCategoryTab(cat)} className={`shrink-0 text-sm font-bold px-4 min-h-11 rounded-full cursor-pointer transition-colors ${selectedCategoryTab === cat ? 'bg-[#e11d48] text-white' : 'bg-white text-gray-800 border border-gray-300 hover:bg-gray-50'}`}>{cat}</button>
                   ))}
                 </div>
               )}
               {chatsClosedBanner}
-              {filterBar}
               {filteredProducts.length === 0 ? (
                 <div className="text-center py-14 bg-white rounded-3xl border border-rose-100 p-8 mt-3">
                   <ShoppingBag className="w-12 h-12 text-rose-200 mx-auto mb-3" />

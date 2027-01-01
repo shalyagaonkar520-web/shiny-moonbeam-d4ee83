@@ -11,7 +11,7 @@ import { HOTEL_COVERS } from '../../data/hotelCovers';
 import type { Product } from '../../types';
 import Rail from './Rail';
 import DishCard from './DishCard';
-import DietButtons, { type Diet } from './DietButtons';
+import FilterRow, { type Diet, type PriceSort } from './FilterRow';
 
 /** A cart-ready dish. `note` is only shown on the card, never sent to the cart. */
 export type HotelDish = Product & { id: string; note?: string };
@@ -34,6 +34,7 @@ interface Props {
   children?: ReactNode;
 }
 
+const CARD = 'bg-white rounded-[28px] px-5 py-5 shadow-[0_1px_3px_rgba(17,24,39,0.08)]';
 const domId = (title: string) => `menu-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 /**
@@ -44,6 +45,8 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [diet, setDiet] = useState<Diet>('all');
+  const [cap, setCap] = useState<number | null>(null);
+  const [sort, setSort] = useState<PriceSort>('relevance');
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [active, setActive] = useState('');
   const tabs = useRef<HTMLDivElement>(null);
@@ -70,11 +73,12 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
       items: s.items.filter((i) => {
         if (diet === 'veg' && !i.isVeg) return false;
         if (diet === 'nonveg' && i.isVeg) return false;
+        if (cap !== null && i.price > cap) return false;
         const text = `${i.name} ${s.title} ${i.note || ''}`.toLowerCase();
         return words.every((w) => text.includes(w));
-      }),
+      }).sort((a, b) => (sort === 'low' ? a.price - b.price : sort === 'high' ? b.price - a.price : 0)),
     })).filter((s) => s.items.length > 0);
-  }, [menu, query, diet]);
+  }, [menu, query, diet, cap, sort]);
   const searching = !!query.trim();
   const found = shown.reduce((n, s) => n + s.items.length, 0);
   const titles = shown.map((s) => s.title).join('|');
@@ -133,7 +137,7 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
   const ready = open && !notYet;
 
   return (
-    <div className="hotel-menu min-h-screen overflow-x-clip bg-gradient-to-b from-[#fff5f7] via-[#fff9fb] to-white text-gray-900 font-sans pb-40">
+    <div className="hotel-menu min-h-screen overflow-x-clip bg-[#eff0f3] text-gray-900 font-sans pb-40">
       {/* One solid bar: nothing shows through it and nothing else sticks under it. */}
       <header className="safe-top sticky top-0 z-40 bg-[#e11d48] text-white">
         <div className="max-w-6xl mx-auto px-2 sm:px-4 h-14 flex items-center gap-1">
@@ -145,7 +149,7 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
           </button>
         </div>
         {!searching && shown.length > 1 && (
-          <nav aria-label="Menu categories" className="bg-white border-b border-rose-200">
+          <nav aria-label="Menu categories" className="bg-white border-b border-gray-200">
             <div ref={tabs} className="relative max-w-6xl mx-auto px-2 sm:px-4 flex overflow-x-auto no-scrollbar">
               {shown.map((s) => (
                 <button
@@ -163,8 +167,8 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
         )}
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 pt-4">
-        <div className="md:grid md:grid-cols-2 md:gap-8 md:items-center">
+      <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-4">
+        <div className={`${CARD} md:grid md:grid-cols-2 md:gap-8 md:items-center`}>
           <img src={HOTEL_COVERS[hotelId]} alt="" className="w-full aspect-[16/9] object-cover rounded-3xl bg-rose-100" />
           <div className="mt-4 md:mt-0">
             <p className="text-lg sm:text-2xl font-black leading-snug text-balance">{tagline}</p>
@@ -172,31 +176,30 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
             {note && <p className="mt-1 text-sm font-medium text-gray-700">{note}</p>}
             <div className="relative mt-4">
               <Search className="w-5 h-5 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input type="text" inputMode="search" enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this menu" aria-label={`Search ${name}`} className="w-full h-[52px] bg-white border border-rose-200 text-base font-medium rounded-full pl-12 pr-12 placeholder-gray-500 focus:outline-none focus:border-[#e11d48] focus:ring-4 focus:ring-rose-200" />
+              <input type="text" inputMode="search" enterKeyHint="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search this menu" aria-label={`Search ${name}`} className="w-full h-[52px] bg-white border border-gray-300 text-base font-medium rounded-full pl-12 pr-12 placeholder-gray-500 focus:outline-none focus:border-[#e11d48] focus:ring-4 focus:ring-rose-200" />
               {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-1 top-1 w-11 h-11 flex items-center justify-center text-gray-600 cursor-pointer"><X className="w-5 h-5" /></button>}
             </div>
-            {mixed
-              ? <DietButtons value={diet} onChange={setDiet} className="mt-3" />
-              : all.length > 0 && all.every((i) => i.isVeg) && <p className="mt-3 text-sm font-bold text-emerald-700">Everything here is vegetarian</p>}
+            {!mixed && all.length > 0 && all.every((i) => i.isVeg) && <p className="mt-3 text-sm font-bold text-emerald-700">Everything here is vegetarian</p>}
+            <FilterRow diet={mixed ? diet : undefined} onDiet={setDiet} priceCap={cap} onPriceCap={setCap} priceSort={sort} onPriceSort={setSort} className="mt-3" />
           </div>
         </div>
         {children}
 
-        <div className="mt-7 space-y-8">
+        <div className="mt-4 space-y-4">
           {found === 0 ? (
-            <div className="text-center py-12">
+            <div className={`${CARD} text-center`}>
               <p className="text-base font-black">No dishes found</p>
-              <button type="button" onClick={() => { setQuery(''); setDiet('all'); }} className="mt-4 min-h-11 px-5 rounded-full bg-[#e11d48] text-white text-sm font-bold cursor-pointer">Show the full menu</button>
+              <button type="button" onClick={() => { setQuery(''); setDiet('all'); setCap(null); }} className="mt-4 min-h-11 px-5 rounded-full bg-[#e11d48] text-white text-sm font-bold cursor-pointer">Show the full menu</button>
             </div>
           ) : searching ? (
-            <div>
+            <div className={CARD}>
               <p className="text-lg font-black mb-3">{found} {found === 1 ? 'dish' : 'dishes'} found</p>
               {list(shown.flatMap((s) => s.items))}
             </div>
           ) : shown.map((s) => {
             const expanded = openSection === s.title || shown.length === 1;
             return (
-              <div key={s.title} id={domId(s.title)} data-menu-section={s.title} className="scroll-mt-[calc(116px+env(safe-area-inset-top,0px))]">
+              <div key={s.title} id={domId(s.title)} data-menu-section={s.title} className={`${CARD} scroll-mt-[calc(112px+env(safe-area-inset-top,0px))]`}>
                 {expanded ? (
                   <>
                     <div className="flex items-center justify-between gap-3 mb-3">
