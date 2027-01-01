@@ -29,13 +29,34 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     const m = await page.evaluate(() => {
       const v = document.querySelector('.home-top video');
       const small = [...document.querySelectorAll('.home-top button, main button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.height < 40 || r.width < 40); }).map((b) => b.getAttribute('aria-label') || b.textContent.slice(0, 20));
-      return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, playing: !!v && !v.paused && v.currentTime > 0, shelves: document.querySelectorAll('.home-shelf').length, small };
+      return { over: document.documentElement.scrollWidth - document.documentElement.clientWidth, playing: !!v && !v.paused && v.currentTime > 0, small };
     });
     check(m.over <= 0, `${tag}: page does not scroll sideways`);
     check(m.playing, `${tag}: hero video plays`);
     check(m.small.length === 0, `${tag}: buttons are big enough to tap ${m.small.slice(0, 4).join(' | ')}`);
     check(errors.length === 0, `${tag}: no script errors ${errors[0] || ''}`);
-    console.log(`      ${tag}: ${m.shelves} two-row shelves`);
+    // The two lines of a shelf scroll separately.
+    const lines = await page.evaluate(async () => {
+      const s = document.querySelector('section[aria-label^="Tasty picks"]');
+      if (!s) return null;
+      s.scrollIntoView({ block: 'center', behavior: 'instant' });
+      await new Promise((r) => setTimeout(r, 400));
+      const strips = s.querySelectorAll('.home-strip');
+      if (strips.length !== 2) return { count: strips.length };
+      strips[0].scrollTo({ left: 300, behavior: 'instant' });
+      await new Promise((r) => setTimeout(r, 300));
+      return { count: 2, a: strips[0].scrollLeft, b: strips[1].scrollLeft, room: strips[0].scrollWidth - strips[0].clientWidth };
+    });
+    if (!lines) console.log(`SKIP  ${tag}: nothing under 149 on sale`);
+    else check(lines.count === 2 && lines.b === 0 && (lines.a > 100 || lines.room <= 0), `${tag}: each line of dishes scrolls on its own ${JSON.stringify(lines)}`);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    for (const [name, mark] of [['Non-veg', 'Non-veg'], ['Veg', 'Veg']]) {
+      await page.locator('.home-top').getByRole('button', { name, exact: true }).click();
+      await page.waitForTimeout(250);
+      const marks = await page.evaluate(() => [...new Set([...document.querySelectorAll('main article [role="img"][aria-label$="eg"]')].map((e) => e.getAttribute('aria-label')))]);
+      check(marks.length === 0 || (marks.length === 1 && marks[0] === mark), `${tag}: ${name} shows only ${name} dishes ${marks}`);
+    }
+    await page.locator('.home-top').getByRole('button', { name: 'All', exact: true }).click();
     if (SHOTS) {
       // One screen at a time: far-off sections are not painted in a full-page picture.
       for (let n = 1; n <= 4; n++) { await page.evaluate((y) => window.scrollTo({ top: y, behavior: 'instant' }), n * (height - 90)); await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/s${n}-${width}.png` }); }
@@ -53,6 +74,28 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/search-${width}.png` });
     await ctx.close();
   }));
+  // Phones in battery saver: motion is reduced and play() is refused until a touch.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+    await ctx.addInitScript((l) => {
+      sessionStorage.setItem('mintoo_location_confirmed', '1'); sessionStorage.setItem('mintoo_yellapur_choice', 'food');
+      localStorage.setItem('delivery-location-storage', JSON.stringify(l));
+      let touched = false;
+      window.addEventListener('touchend', () => { touched = true; }, true);
+      const play = HTMLMediaElement.prototype.play;
+      HTMLMediaElement.prototype.play = function () { return touched ? play.call(this) : Promise.reject(new DOMException('refused', 'NotAllowedError')); };
+    }, location);
+    const page = await ctx.newPage();
+    await page.goto(URL + (process.env.QUERY || ''), { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.home-top video', { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(800);
+    const time = () => page.evaluate(() => document.querySelector('.home-top video')?.currentTime ?? -1);
+    check(await time() === 0, 'battery saver: the phone refuses the video at first');
+    await page.touchscreen.tap(180, 560);
+    await page.waitForFunction(() => (document.querySelector('.home-top video')?.currentTime || 0) > 0.3, null, { timeout: 8000 }).catch(() => {});
+    check(await time() > 0.3, 'battery saver: the video starts on the first touch');
+    await ctx.close();
+  }
   await browser.close();
   console.log(bad ? `${bad} failed` : 'All passed');
   process.exit(bad ? 1 : 0);

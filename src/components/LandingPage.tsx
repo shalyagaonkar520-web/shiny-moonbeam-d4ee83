@@ -28,7 +28,9 @@ import YellapurChooser from './YellapurChooser';
 import HomeHero from './home/HomeHero';
 import Rail from './home/Rail';
 import DishCard from './home/DishCard';
+import DietButtons from './home/DietButtons';
 import CategoryCards, { type CategoryCard } from './home/CategoryCards';
+import { HOTEL_COVERS } from '../data/hotelCovers';
 import { pickHero } from '../data/heroes';
 import { useLiveContentStore } from '../store/liveContentStore';
 import { freeDeliveryReasonAt } from '../lib/freeDeliveryDays';
@@ -58,7 +60,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Fried Rice, Noodles & Chinese",
     isOpen: true,
     badge: "Gold",
-    image: "/menu/mmk/banner-photo.webp",
+    image: HOTEL_COVERS['moms_magic_kitchen'],
     hasCustomPhoto: true
   },
   {
@@ -67,7 +69,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Pure Veg Heritage Feasts",
     isOpen: true,
     badge: "View Menu",
-    image: "/hotel_sankalpa.webp",
+    image: HOTEL_COVERS['sankalpa'],
     hasCustomPhoto: true
   },
   {
@@ -85,7 +87,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Multi-Cuisine & Biryani",
     isOpen: true,
     badge: "View Menu",
-    image: "/hotel_mumtaz.webp",
+    image: HOTEL_COVERS['mumtaz'],
     hasCustomPhoto: true
   },
   {
@@ -94,7 +96,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Coastal Fish & Multi-Cuisine",
     isOpen: true,
     badge: "View Menu",
-    image: "/hotel_malabar.webp",
+    image: HOTEL_COVERS['malabar'],
     hasCustomPhoto: true
   },
   {
@@ -103,7 +105,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Chaats & Snacks, from 4 PM",
     isOpen: true,
     badge: "View Menu",
-    image: "/hotel_chetana.webp",
+    image: HOTEL_COVERS['chetana-masalapuri-center'],
     hasCustomPhoto: true
   },
   {
@@ -112,7 +114,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Seafood & Tandoor Magic",
     isOpen: true,
     badge: "View Menu",
-    image: "/hotel_coastal_crown_dining.webp",
+    image: HOTEL_COVERS['coastal_crown'],
     hasCustomPhoto: true
   },
   {
@@ -121,7 +123,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Kebabs, Rolls & Shawarma",
     isOpen: true,
     badge: "View Menu",
-    image: "/hotel_al_amin.webp",
+    image: HOTEL_COVERS['al_amin'],
     hasCustomPhoto: true
   },
   {
@@ -130,7 +132,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Burgers, Sandwiches & Ice Creams",
     isOpen: true,
     badge: "View Menu",
-    image: "/menu/vegcafe/cheese-burger.jpg",
+    image: HOTEL_COVERS['alameen_veg_cafe'],
     hasCustomPhoto: true
   },
   {
@@ -139,7 +141,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Cakes & party items",
     isOpen: true,
     badge: "View Menu",
-    image: "/black_forest_cake.webp",
+    image: HOTEL_COVERS['dev-bakery'],
     hasCustomPhoto: true
   },
   {
@@ -148,7 +150,7 @@ const PARTNER_HOTELS_LIST = [
     tagline: "Hot Bajjis, Vadas & Samosa",
     isOpen: true,
     badge: "View Menu",
-    image: "/vada_pav.webp",
+    image: HOTEL_COVERS['moidin_vadapav'],
     hasCustomPhoto: true
   }
 ];
@@ -630,7 +632,7 @@ export default function LandingPage() {
   };
 
   // Kitchens taking orders come first; otherwise the owner's order stands.
-  const hotelRow = [...PARTNER_HOTELS].sort((a, b) => Number(isHotelOpen(b.id)) - Number(isHotelOpen(a.id)));
+  const hotelRow = PARTNER_HOTELS.filter((h) => h.id !== 'mintoo').sort((a, b) => Number(isHotelOpen(b.id)) - Number(isHotelOpen(a.id)));
 
   const searching = !!searchQuery.trim();
   const clearFilters = () => {
@@ -705,18 +707,8 @@ export default function LandingPage() {
               <button onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-1 w-11 h-11 flex items-center justify-center text-gray-500 hover:text-gray-800 rounded-full cursor-pointer"><X className="w-5 h-5" /></button>
             )}
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={dietFilter === 'veg'}
-            aria-label="Show veg dishes only"
-            onClick={() => setDietFilter(dietFilter === 'veg' ? 'all' : 'veg')}
-            className={`h-[52px] px-4 rounded-full shrink-0 flex items-center gap-1.5 text-sm font-black cursor-pointer active:scale-95 transition-transform ${dietFilter === 'veg' ? 'bg-emerald-700 text-white' : 'bg-white text-emerald-700'}`}
-          >
-            <span className="w-3.5 h-3.5 rounded-[4px] border-[1.5px] border-current flex items-center justify-center"><span className="w-1.5 h-1.5 rounded-full bg-current" /></span>
-            Veg
-          </button>
         </div>
+        {!searching && <DietButtons value={dietFilter} onChange={setDietFilter} className="mt-3" />}
       </HomeHero>
 
       <main className="max-w-6xl mx-auto px-4 mt-5 space-y-8">
@@ -758,7 +750,7 @@ export default function LandingPage() {
                 </div>
 
                 <div ref={hotelsRef} className="scroll-mt-4">
-                  <Rail title="Hotels near you" note={`${PARTNER_HOTELS.length} kitchens, one cart`} className="pb-1">
+                  <Rail title="Hotels near you" note={`${hotelRow.length} kitchens, one cart`} className="pb-1">
                     {hotelRow.map((hotel) => {
                       const mmkBeforeOpening = hotel.id === GOLD_HOTEL_ID && !mmkOpen;
                       const liveOpen = isHotelOpen(hotel.id) && !mmkBeforeOpening;
@@ -771,10 +763,10 @@ export default function LandingPage() {
                           type="button"
                           onClick={() => handleHotelClick(hotel)}
                           aria-label={`${hotel.name}, ${status}`}
-                          className={`w-[clamp(200px,58vw,250px)] shrink-0 text-left rounded-3xl bg-white border overflow-hidden active:scale-[0.98] transition-transform cursor-pointer ${hotel.id === GOLD_HOTEL_ID ? 'border-amber-400' : 'border-rose-100'}`}
+                          className={`w-[clamp(220px,66vw,290px)] shrink-0 text-left rounded-3xl bg-white border overflow-hidden active:scale-[0.98] transition-transform cursor-pointer ${hotel.id === GOLD_HOTEL_ID ? 'border-amber-400' : 'border-rose-100'}`}
                         >
-                          <span className="relative block aspect-[16/10] bg-rose-50">
-                            <img src={hotel.image} alt="" loading="lazy" decoding="async" className={`w-full h-full ${hotel.id === 'mintoo' ? 'object-contain p-3' : 'object-cover'} ${liveOpen ? '' : 'grayscale opacity-60'}`} />
+                          <span className="relative block aspect-[16/9] bg-rose-50">
+                            <img src={hotel.image} alt="" loading="lazy" decoding="async" className={`w-full h-full object-cover ${liveOpen ? '' : 'opacity-60'}`} />
                             {hotel.id === GOLD_HOTEL_ID && <span className={`absolute top-2 left-2 text-[11px] font-black px-2.5 py-1 rounded-full leading-none ${GOLD_BADGE}`}>★ Gold</span>}
                           </span>
                           <span className="block px-3.5 pt-2.5 pb-3">
@@ -792,7 +784,7 @@ export default function LandingPage() {
 
                 {shelves.filter((s) => s.id !== 'under149').map((s, i) => (
                   <React.Fragment key={s.id}>
-                    <Rail title={s.title} rows={s.rows} onSeeAll={() => seeAll(s.id)} className={s.rows === 2 ? '' : 'home-row'}>
+                    <Rail title={s.title} rows={s.rows} onSeeAll={() => seeAll(s.id)} className="home-row">
                       {s.items.map((p) => <DishCard key={p.id} product={p} onAdd={addRef} />)}
                     </Rail>
                     {i === 1 && (

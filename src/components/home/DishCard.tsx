@@ -9,6 +9,8 @@ interface Props {
   onAdd: (product: any) => void;
   /** 'tile' for the sideways strips, 'row' for long lists. */
   layout?: 'tile' | 'row';
+  /** The small line under the name; the kitchen's name unless given. */
+  sub?: string;
 }
 
 export function VegMark({ veg }: { veg?: boolean }) {
@@ -52,9 +54,9 @@ function Price({ product }: { product: any }) {
 }
 
 /** One dish on the home page. Al Amin dishes carry their kitchen's name like the rest. */
-function DishCard({ product, onAdd, layout = 'tile' }: Props) {
+function DishCard({ product, onAdd, layout = 'tile', sub }: Props) {
   const name = product.category === 'Combos' ? product.name.replace(/^Combo: /, '') : product.name;
-  const hotel = product.hotelName || (product.category === 'Ice Cakes' ? 'Minto' : 'Hotel Al Amin');
+  const hotel = sub ?? (product.hotelName || (product.category === 'Ice Cakes' ? 'Minto' : 'Hotel Al Amin'));
 
   if (layout === 'row') {
     return (
@@ -64,7 +66,7 @@ function DishCard({ product, onAdd, layout = 'tile' }: Props) {
         </div>
         <div className="min-w-0 flex-1 py-1 flex flex-col">
           <h3 className="text-[15px] font-bold text-gray-900 leading-snug line-clamp-3"><span className="inline-block align-[1px] mr-1.5"><VegMark veg={product.isVeg} /></span>{name}</h3>
-          <p className="text-xs text-gray-600 font-medium truncate mt-0.5">{hotel}</p>
+          {hotel && <p className={`text-xs text-gray-600 font-medium mt-0.5 ${sub ? 'line-clamp-2' : 'truncate'}`}>{hotel}</p>}
           <div className="mt-auto pt-1 flex items-end justify-between gap-2">
             <div className="pb-2"><Price product={product} /></div>
             <AddButton product={product} onAdd={onAdd} />
@@ -84,7 +86,7 @@ function DishCard({ product, onAdd, layout = 'tile' }: Props) {
         <h3 className={`text-sm font-bold text-gray-900 leading-snug mt-1.5 ${product.category === 'Combos' ? 'line-clamp-4' : 'line-clamp-2'}`}>
           <span className="inline-block align-[1px] mr-1"><VegMark veg={product.isVeg} /></span>{name}
         </h3>
-        <p className="text-xs text-gray-600 font-medium truncate mt-0.5">{hotel}</p>
+        {hotel && <p className={`text-xs text-gray-600 font-medium mt-0.5 ${sub ? 'line-clamp-2' : 'truncate'}`}>{hotel}</p>}
       </div>
     </article>
   );

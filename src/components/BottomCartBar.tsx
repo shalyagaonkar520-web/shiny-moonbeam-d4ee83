@@ -26,7 +26,7 @@ export default function BottomCartBar() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 60, opacity: 0 }}
           transition={{ type: 'spring', damping: 26, stiffness: 320 }}
-          className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] md:bottom-6 left-3 right-3 md:left-1/2 md:-translate-x-1/2 md:max-w-md z-[95] pointer-events-auto"
+          className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] md:bottom-20 left-3 right-3 md:left-1/2 md:-translate-x-1/2 md:max-w-md z-[95] pointer-events-auto"
         >
           <motion.button
             type="button"

@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 
 /**
  * The moving background of the home page's top block. The poster shows at
- * once; the video is fetched only after the page has loaded, plays silently,
- * stops when scrolled away, and is never fetched for people who asked their
- * phone to save data or reduce motion.
+ * once; the video follows a moment later, plays silently and stops when
+ * scrolled away. Phones in battery or data saver refuse to start a video by
+ * themselves, so it also starts on the first touch. (It used to be skipped
+ * there, which is most phones in practice; hence the pause button instead.)
  */
-export default function HeroVideo({ video, poster }: { video: string; poster: string }) {
+export default function HeroVideo({ video, poster, paused = false }: { video: string; poster: string; paused?: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [load, setLoad] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -15,30 +16,41 @@ export default function HeroVideo({ video, poster }: { video: string; poster: st
     setPlaying(false);
     setLoad(false);
     if (!video) return;
-    const saveData = (navigator as any).connection?.saveData === true;
-    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (saveData || still) return;
     const start = () => setLoad(true);
-    if (document.readyState === 'complete') {
-      const t = window.setTimeout(start, 200);
-      return () => clearTimeout(t);
-    }
+    // On a slow connection 'load' can take very long, so do not wait for it forever.
+    const t = window.setTimeout(start, document.readyState === 'complete' ? 200 : 2500);
     window.addEventListener('load', start, { once: true });
-    return () => window.removeEventListener('load', start);
+    return () => { clearTimeout(t); window.removeEventListener('load', start); };
   }, [video]);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || !load) return;
+    if (!el || !load || paused) return;
     // React does not write the muted attribute, and phones refuse to autoplay without it.
     el.muted = true;
-    const play = () => { el.play().catch(() => { /* not allowed (battery saver): the poster stays */ }); };
+    el.defaultMuted = true;
+    let visible = true;
+    const play = () => { if (visible && !document.hidden && el.paused) el.play().catch(() => { /* refused: the next touch tries again */ }); };
     play();
-    if (typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => (e.isIntersecting ? play() : el.pause()));
-    io.observe(el);
-    return () => io.disconnect();
-  }, [load, video]);
+    const wake = ['touchend', 'pointerup', 'click', 'keydown'];
+    wake.forEach((n) => window.addEventListener(n, play, { passive: true }));
+    document.addEventListener('visibilitychange', play);
+    window.addEventListener('pageshow', play);
+    el.addEventListener('canplay', play);
+    const io = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      if (visible) play(); else el.pause();
+    });
+    io?.observe(el);
+    return () => {
+      io?.disconnect();
+      wake.forEach((n) => window.removeEventListener(n, play));
+      document.removeEventListener('visibilitychange', play);
+      window.removeEventListener('pageshow', play);
+      el.removeEventListener('canplay', play);
+      el.pause();
+    };
+  }, [load, video, paused]);
 
   return (
     <div className="absolute inset-0 overflow-hidden" aria-hidden="true">

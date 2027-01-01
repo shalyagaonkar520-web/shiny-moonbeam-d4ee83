@@ -9,6 +9,7 @@ import { Product } from '../types';
 import { useSEO } from '../utils/seo';
 
 import DishImage from './DishImage';
+import Rail from './home/Rail';
 
 // Category tabs for Party Specials
 type Category = 'Normal' | 'Ice Cake' | 'Party Items' | 'Snacks';
@@ -174,7 +175,7 @@ export default function BulkOrderPage() {
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.2 }}
           >
-            <div className="dish-shelf">
+            <Rail rows={2} label="Cakes and party items" className="bulk-row">
               {(
                 activeCategory === 'Normal' ? NORMAL_CAKES :
                 activeCategory === 'Ice Cake' ? ICE_CAKES :
@@ -256,7 +257,7 @@ export default function BulkOrderPage() {
                   </div>
                 );
               })}
-            </div>
+            </Rail>
           </motion.div>
         </AnimatePresence>
 

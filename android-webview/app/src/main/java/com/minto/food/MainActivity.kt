@@ -208,6 +208,8 @@ class MainActivity : AppCompatActivity() {
             cacheMode = WebSettings.LOAD_DEFAULT
             useWideViewPort = true
             loadWithOverviewMode = true
+            // The silent video at the top of the home page starts by itself.
+            mediaPlaybackRequiresUserGesture = false
             userAgentString = "$userAgentString MintoApp"
         }
         // Razorpay's checkout iframe (api.razorpay.com inside the app page) needs its cookies.

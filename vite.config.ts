@@ -28,7 +28,7 @@ export default defineConfig(({mode}) => {
           name: "Minto",
           short_name: "Minto",
           description: "Order fresh food online from Minto. Fast delivery in Yellapur, Dandeli and nearby areas.",
-          theme_color: "#fff5f7",
+          theme_color: "#e11d48",
           background_color: "#fff5f7",
           display: "standalone",
           orientation: "portrait",
