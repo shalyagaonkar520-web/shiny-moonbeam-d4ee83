@@ -107,21 +107,39 @@ export function hotelPriceOf(id) {
   return AL_AMIN_HOTEL_PRICE[key] ?? AL_AMIN_HOTEL_PRICE[`alamin-${key}`];
 }
 
+const slugOf = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+/**
+ * The hotel's price for an order line. Once the owner has saved Al Amin's
+ * prices in the panel (hotelRates/al_amin) those are used, so the bot and the
+ * panel's Hotel accounts page agree (src/lib/hotelAccount.ts there).
+ */
+export function lineRate(line, saved) {
+  if (!saved) return hotelPriceOf(line.id);
+  const typed = saved.dishes?.[slugOf(line.name || line.id)];
+  if (typeof typed === 'number') return typed;
+  const app = num(line.price), off = num(saved.value);
+  if (saved.mode === 'rupees') return Math.max(0, app - off);
+  if (saved.mode === 'percent') return Math.max(0, Math.round(app * (1 - off / 100)));
+  return undefined;
+}
+
 /**
  * @param {any[]} orders order documents (any hotel)
+ * @param {any} saved the panel's hotelRates/al_amin record, if there is one
  * @returns the day's Al Amin dishes at the hotel's price, and their total
  */
-export function computeAlAmin(orders) {
+export function computeAlAmin(orders, saved = null) {
   const mine = orders.filter((o) => o && o.hotelId === AL_AMIN_HOTEL_ID && countsAsOrder(o));
   const priced = new Map(), unpriced = new Map();
   for (const o of mine) {
     for (const line of Array.isArray(o.items) ? o.items : []) {
       const qty = Math.max(1, num(line.quantity ?? line.finalQuantity) || 1);
       const name = String(line.name || line.id);
-      const rate = hotelPriceOf(line.id);
+      const rate = lineRate(line, saved);
       const into = rate === undefined ? unpriced : priced;
       // Same dish from the home page and the hotel page is one line.
-      const key = String(line.id || name).replace(/^alamin-/, '');
+      const key = `${String(line.id || name).replace(/^alamin-/, '')}|${rate}`;
       const row = into.get(key) || { name, rate, qty: 0 };
       row.qty += qty;
       into.set(key, row);
@@ -190,6 +208,7 @@ export function dayKeyboard(now = new Date()) {
  * Handles one Telegram update. `deps`:
  *   chatId       the only chat allowed to use the bot (TELEGRAM_CHAT_ID)
  *   loadOrders   async (startIso, endIso) => order documents created in that range
+ *   loadRates    optional async () => the panel's saved hotel prices, or null
  *   call         async (method, payload) => void, a Telegram Bot API call
  *   now          optional Date
  */
@@ -215,7 +234,7 @@ export async function handleUpdate(update, deps) {
   } else return 'ignored';
 
   const { start, end } = istDayRange(dateKey);
-  const report = computeAlAmin(await deps.loadOrders(start, end));
+  const report = computeAlAmin(await deps.loadOrders(start, end), deps.loadRates ? await deps.loadRates() : null);
   const text = formatReport(report, dateKey, now);
   const reply_markup = dayKeyboard(now);
 

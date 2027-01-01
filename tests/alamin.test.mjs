@@ -85,5 +85,15 @@ check('endpoint: wrong secret -> 401', (await run(env, { 'x-telegram-bot-api-sec
 check('endpoint: missing secret header -> 401', (await run(env, {})) === 401);
 check('endpoint: right secret -> 200', (await run(env, { 'x-telegram-bot-api-secret-token': 'abcdefghijklmnop' })) === 200);
 
+// Prices saved in the panel (hotelRates/al_amin) win over the built-in list.
+{
+  const o = [{ hotelId: 'al_amin', orderStatus: 'DELIVERED', items: [{ id: 'alamin-ff-2', name: 'Shawarma', price: 99, quantity: 2 }, { id: 'x', name: 'Veg Noodles', price: 110, quantity: 1 }] }];
+  const list = computeAlAmin(o);
+  check('no saved prices: built-in list', list.total === 140 && list.unpriced.length === 1);
+  const typed = computeAlAmin(o, { mode: 'unset', value: 0, dishes: { shawarma: 65, 'veg-noodles': 80 } });
+  check('saved dish prices are used', typed.total === 210 && typed.unpriced.length === 0);
+  check('saved rupees off', computeAlAmin(o, { mode: 'rupees', value: 9, dishes: {} }).total === 281);
+}
+
 if (failed) { console.error(`${failed} failed`); process.exit(1); }
 console.log('all passed');

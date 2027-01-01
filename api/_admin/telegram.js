@@ -24,6 +24,12 @@ async function loadOrders(startIso, endIso) {
   return snap.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+/** Al Amin's prices as saved in the panel; null until the owner saves them. */
+async function loadRates() {
+  const snap = await adminDb.collection('hotelRates').doc('al_amin').get();
+  return snap.exists ? snap.data() : null;
+}
+
 async function call(method, payload) {
   const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
     method: 'POST',
@@ -43,7 +49,7 @@ export default async function telegram(req, res) {
     return res.status(401).json({ error: 'unauthorized' });
   }
   try {
-    await handleUpdate(req.body, { chatId: process.env.TELEGRAM_CHAT_ID, loadOrders, call });
+    await handleUpdate(req.body, { chatId: process.env.TELEGRAM_CHAT_ID, loadOrders, loadRates, call });
   } catch (err) {
     // Always 200 once authenticated: a non-200 makes Telegram retry the same update.
     console.error('telegram webhook failed', err);
