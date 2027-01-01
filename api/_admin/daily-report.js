@@ -3,7 +3,7 @@
 // 10 PM India time and sends once per day, so an extra call is harmless, and
 // it never returns any figures.
 
-import { adminDb } from '../_firebaseAdmin.js';
+import { adminDb, adminProblems } from '../_firebaseAdmin.js';
 import { istDateKey } from '../_alaminReport.js';
 import { dailyText } from '../_moneyBot.js';
 import { moneyStore } from '../_moneyStore.js';
@@ -27,7 +27,7 @@ export async function sendDaily({ db, chatId, call: send, now = new Date() }) {
 export default async function dailyReport(req, res) {
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ error: 'unauthorized' });
-  const missing = [!process.env.TELEGRAM_BOT_TOKEN && 'TELEGRAM_BOT_TOKEN', !moneyChat() && 'TELEGRAM_CHAT_ID', !adminDb && 'FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY'].filter(Boolean);
+  const missing = [!process.env.TELEGRAM_BOT_TOKEN && 'TELEGRAM_BOT_TOKEN', !moneyChat() && 'TELEGRAM_CHAT_ID', !process.env.NVIDIA_API_KEY && !adminDb && 'NVIDIA_API_KEY', ...adminProblems].filter(Boolean);
   if (missing.length) return res.status(503).json({ error: 'not configured', missing });
   try {
     return res.status(200).json({ result: await sendDaily({ db: moneyStore(adminDb), chatId: moneyChat(), call }) });

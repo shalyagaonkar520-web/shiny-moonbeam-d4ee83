@@ -12,10 +12,18 @@ import { getMessaging } from 'firebase-admin/messaging';
 export const PROJECT_ID =
   process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || 'momsmagic-d131a';
 
+/** A value copied out of the key file may still carry its quotes and comma. */
+export const pasted = (v) => String(v || '').trim().replace(/,$/, '').trim().replace(/^(["'])([\s\S]*)\1$/, '$2').trim();
+
+/** Why the database is not available, by setting name only; empty when it is. */
+export const adminProblems = [];
+
 let app = null;
 try {
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
+  const clientEmail = pasted(process.env.FIREBASE_CLIENT_EMAIL);
+  const privateKey = pasted(process.env.FIREBASE_PRIVATE_KEY);
+  if (!clientEmail) adminProblems.push('FIREBASE_CLIENT_EMAIL is not set');
+  if (!privateKey) adminProblems.push('FIREBASE_PRIVATE_KEY is not set');
   if (getApps().length) {
     app = getApps()[0];
   } else if (clientEmail && privateKey) {
@@ -30,6 +38,7 @@ try {
     console.warn('Firebase Admin: FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY are not set.');
   }
 } catch (error) {
+  adminProblems.push('FIREBASE_PRIVATE_KEY is set but is not a complete key');
   console.error('Firebase Admin init failed:', error);
 }
 
