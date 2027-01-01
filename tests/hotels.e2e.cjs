@@ -21,6 +21,8 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
       localStorage.setItem('delivery-location-storage', JSON.stringify(l));
     }, location);
     const page = await ctx.newPage();
+    // SLOW=6 behaves like a cheap phone.
+    if (process.env.SLOW) await (await ctx.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: Number(process.env.SLOW) });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     for (const slug of PAGES) {
@@ -76,7 +78,8 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
       const dish = (await add.getAttribute('aria-label')).slice(4);
       const waiting = /Opens at|Not taking/.test(await page.locator('main [role="status"]').first().innerText());
       await add.evaluate((b) => b.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      await page.waitForTimeout(200);
+      // Tap once the line has finished sliding in, as a person would.
+      await add.evaluate(async (b) => { await new Promise((r) => setTimeout(r, 200)); const line = b.closest('.home-strip')?.parentElement; await Promise.all((line?.getAnimations() || []).map((m) => m.finished)); });
       await add.click();
       await page.waitForTimeout(350);
       const counter = await page.locator(`main button[aria-label="Increase ${dish}"]`).count();
