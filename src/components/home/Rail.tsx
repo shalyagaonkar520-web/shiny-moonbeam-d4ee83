@@ -74,7 +74,7 @@ function Strip({ className, children }: { className: string; children: ReactNode
 export default function Rail({ title, note, onSeeAll, seeAllLabel = 'See all', rows = 1, className = '', label, children }: Props) {
   const cards = Children.toArray(children);
   // Every other card goes to the second line, so both start with good picks.
-  const lines = rows === 2 && cards.length > 5
+  const lines = rows === 2 && cards.length > 3
     ? [cards.filter((_, i) => i % 2 === 0), cards.filter((_, i) => i % 2 === 1)]
     : [children];
 
@@ -85,7 +85,7 @@ export default function Rail({ title, note, onSeeAll, seeAllLabel = 'See all', r
       {title && (
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="min-w-0">
-            <h2 className="text-gray-900 font-black text-xl sm:text-2xl tracking-tight leading-tight">{title}</h2>
+            <h2 className="text-gray-900 font-black text-lg sm:text-xl tracking-tight leading-tight">{title}</h2>
             {note && <p className="text-xs sm:text-sm text-gray-600 font-medium mt-0.5">{note}</p>}
           </div>
           {onSeeAll && (

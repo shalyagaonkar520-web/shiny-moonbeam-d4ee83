@@ -14,6 +14,11 @@ interface Props {
   onPriceCap: (cap: number | null) => void;
   priceSort: PriceSort;
   onPriceSort: (s: PriceSort) => void;
+  /** Combo offers only. Leave out where there are none. */
+  combos?: boolean;
+  onCombos?: () => void;
+  /** The list already starts with the cheapest dish. */
+  cheapestFirst?: boolean;
   className?: string;
 }
 
@@ -23,11 +28,13 @@ const SORTS: { id: PriceSort; label: string }[] = [
   { id: 'high', label: 'Price: high to low' },
 ];
 
-/** The one filter row: sort button, Veg / Non-veg, Under ₹99 / ₹149 / ₹299. */
-export default function FilterRow({ diet, onDiet, priceCap, onPriceCap, priceSort, onPriceSort, className = '' }: Props) {
+/** The one filter row: sort button, Veg / Non-veg, Combos, Under ₹99 / ₹149 / ₹299. */
+export default function FilterRow({ diet, onDiet, priceCap, onPriceCap, priceSort, onPriceSort, combos = false, onCombos, cheapestFirst = false, className = '' }: Props) {
   const [open, setOpen] = useState(false);
   const chip = (on: boolean) => `shrink-0 min-h-11 px-3.5 rounded-full border text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer transition-colors ${on ? 'bg-[#ffe4ec] text-[#be123c] border-[#e11d48]' : 'bg-white text-gray-800 border-gray-300 hover:bg-gray-50'}`;
-  const sorted = priceSort !== 'relevance';
+  const sorts = cheapestFirst ? SORTS.slice(1) : SORTS;
+  const current = cheapestFirst && priceSort === 'relevance' ? 'low' : priceSort;
+  const sorted = current !== sorts[0].id;
   return (
     <div className={className}>
       <div role="group" aria-label="Filter dishes" className="-mx-4 px-4 flex items-center gap-2 overflow-x-auto no-scrollbar">
@@ -39,14 +46,15 @@ export default function FilterRow({ diet, onDiet, priceCap, onPriceCap, priceSor
             <span aria-hidden="true" className="inline-flex"><VegMark veg={d === 'veg'} /></span>{d === 'veg' ? 'Veg' : 'Non-veg'}
           </button>
         ))}
+        {onCombos && <button type="button" aria-pressed={combos} onClick={onCombos} className={chip(combos)}>Combos</button>}
         {PRICE_CAPS.map((cap) => (
           <button key={cap} type="button" aria-pressed={priceCap === cap} onClick={() => onPriceCap(priceCap === cap ? null : cap)} className={chip(priceCap === cap)}>Under ₹{cap}</button>
         ))}
       </div>
       {open && (
         <div role="group" aria-label="Sort by" className="-mx-4 px-4 pt-2 flex gap-2 overflow-x-auto no-scrollbar">
-          {SORTS.map((s) => (
-            <button key={s.id} type="button" aria-pressed={priceSort === s.id} onClick={() => { onPriceSort(s.id); setOpen(false); }} className={chip(priceSort === s.id)}>{s.label}</button>
+          {sorts.map((s) => (
+            <button key={s.id} type="button" aria-pressed={current === s.id} onClick={() => { onPriceSort(s.id); setOpen(false); }} className={chip(current === s.id)}>{s.label}</button>
           ))}
         </div>
       )}

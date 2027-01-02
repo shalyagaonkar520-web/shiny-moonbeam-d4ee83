@@ -35,6 +35,7 @@ interface Props {
 }
 
 const CARD = 'bg-white rounded-[28px] px-5 py-5 shadow-[0_1px_3px_rgba(17,24,39,0.08)]';
+const isCombo = (d: HotelDish) => d.category === 'Combos';
 const domId = (title: string) => `menu-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
 
 /**
@@ -47,6 +48,7 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
   const [diet, setDiet] = useState<Diet>('all');
   const [cap, setCap] = useState<number | null>(null);
   const [sort, setSort] = useState<PriceSort>('relevance');
+  const [combosOnly, setCombosOnly] = useState(false);
   const [openSection, setOpenSection] = useState<string | null>(null);
   const [active, setActive] = useState('');
   const tabs = useRef<HTMLDivElement>(null);
@@ -74,11 +76,15 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
         if (diet === 'veg' && !i.isVeg) return false;
         if (diet === 'nonveg' && i.isVeg) return false;
         if (cap !== null && i.price > cap) return false;
+        if (combosOnly && !isCombo(i)) return false;
         const text = `${i.name} ${s.title} ${i.note || ''}`.toLowerCase();
         return words.every((w) => text.includes(w));
-      }).sort((a, b) => (sort === 'low' ? a.price - b.price : sort === 'high' ? b.price - a.price : 0)),
-    })).filter((s) => s.items.length > 0);
-  }, [menu, query, diet, cap, sort]);
+      }).sort((a, b) => (sort === 'high' ? b.price - a.price : a.price - b.price)),
+    })).filter((s) => s.items.length > 0)
+      // Cheapest first, category by category; combo offers always last.
+      .sort((a, b) => Number(isCombo(a.items[0])) - Number(isCombo(b.items[0]))
+        || (sort === 'high' ? b.items[0].price - a.items[0].price : a.items[0].price - b.items[0].price));
+  }, [menu, query, diet, cap, sort, combosOnly]);
   const searching = !!query.trim();
   const found = shown.reduce((n, s) => n + s.items.length, 0);
   const titles = shown.map((s) => s.title).join('|');
@@ -129,10 +135,10 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
     toast.success(min > 1 ? `${dish.name} ×${min} added (minimum ${min})` : `${dish.name} added`, { id: 'hotel-add' });
   }, []);
 
-  const card = (dish: HotelDish, layout: 'tile' | 'row') => (
-    <DishCard key={dish.id} product={dish} onAdd={add} layout={layout} sub={dish.note || (minQuantityFor(dish) > 1 ? `Minimum ${minQuantityFor(dish)}` : '')} />
+  const card = (dish: HotelDish) => (
+    <DishCard key={dish.id} product={dish} onAdd={add} sub={dish.note || (minQuantityFor(dish) > 1 ? `Minimum ${minQuantityFor(dish)}` : '')} />
   );
-  const list = (items: HotelDish[]) => <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">{items.map((d) => card(d, 'row'))}</div>;
+  const list = (items: HotelDish[]) => <div className="dish-grid">{items.map(card)}</div>;
   const status = !open ? 'Not taking orders right now' : notYet || hours || 'Open now';
   const ready = open && !notYet;
 
@@ -180,7 +186,7 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
               {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-1 top-1 w-11 h-11 flex items-center justify-center text-gray-600 cursor-pointer"><X className="w-5 h-5" /></button>}
             </div>
             {!mixed && all.length > 0 && all.every((i) => i.isVeg) && <p className="mt-3 text-sm font-bold text-emerald-700">Everything here is vegetarian</p>}
-            <FilterRow diet={mixed ? diet : undefined} onDiet={setDiet} priceCap={cap} onPriceCap={setCap} priceSort={sort} onPriceSort={setSort} className="mt-3" />
+            <FilterRow diet={mixed ? diet : undefined} onDiet={setDiet} priceCap={cap} onPriceCap={setCap} priceSort={sort} onPriceSort={setSort} cheapestFirst combos={combosOnly} onCombos={all.some(isCombo) && !all.every(isCombo) ? () => setCombosOnly(!combosOnly) : undefined} className="mt-3" />
           </div>
         </div>
         {children}
@@ -189,7 +195,7 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
           {found === 0 ? (
             <div className={`${CARD} text-center`}>
               <p className="text-base font-black">No dishes found</p>
-              <button type="button" onClick={() => { setQuery(''); setDiet('all'); setCap(null); }} className="mt-4 min-h-11 px-5 rounded-full bg-[#e11d48] text-white text-sm font-bold cursor-pointer">Show the full menu</button>
+              <button type="button" onClick={() => { setQuery(''); setDiet('all'); setCap(null); setCombosOnly(false); }} className="mt-4 min-h-11 px-5 rounded-full bg-[#e11d48] text-white text-sm font-bold cursor-pointer">Show the full menu</button>
             </div>
           ) : searching ? (
             <div className={CARD}>
@@ -203,14 +209,14 @@ export default function HotelMenu({ hotelId, name, tagline, sections, hours, not
                 {expanded ? (
                   <>
                     <div className="flex items-center justify-between gap-3 mb-3">
-                      <h2 className="text-xl sm:text-2xl font-black tracking-tight">{s.title}</h2>
+                      <h2 className="text-lg sm:text-xl font-black tracking-tight">{s.title}</h2>
                       {shown.length > 1 && <button type="button" onClick={() => setOpenSection(null)} className="min-h-11 -my-2 pl-3 text-sm font-bold text-gray-700 hover:text-[#be123c] cursor-pointer">Show less</button>}
                     </div>
                     {list(s.items)}
                   </>
                 ) : (
-                  <Rail title={s.title} rows={2} onSeeAll={s.items.length > 4 ? () => setOpenSection(s.title) : undefined} seeAllLabel={`See all ${s.items.length}`}>
-                    {s.items.map((d) => card(d, 'tile'))}
+                  <Rail title={s.title} rows={2} onSeeAll={s.items.length > 6 ? () => setOpenSection(s.title) : undefined} seeAllLabel={`See all ${s.items.length}`}>
+                    {s.items.map((d) => card(d))}
                   </Rail>
                 )}
               </div>

@@ -58,6 +58,23 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/j-${slug}-${width}.png` });
         await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
       }
+      // Cheapest first, combo offers last, three dishes to a line on a phone.
+      const order = await page.evaluate(() => [...document.querySelectorAll('[data-menu-section]')].map((sec) => {
+        const strips = [...sec.querySelectorAll('.home-strip, .dish-grid')].map((t) => [...t.children].map((a) => Number(a.querySelector('p').textContent.match(/₹(\d+)/)[1])));
+        const line = sec.querySelector('.home-strip, .dish-grid'); const box = line.parentElement.getBoundingClientRect();
+        return { title: sec.dataset.menuSection, strips, min: Math.min(...strips.flat()), fit: [...line.children].filter((a) => { const r = a.getBoundingClientRect(); return r.top < line.children[0].getBoundingClientRect().top + 5 && r.right <= box.right + 1; }).length, n: line.children.length };
+      }));
+      const meals = order.filter((o) => o.title !== 'Combos'), at = order.findIndex((o) => o.title === 'Combos');
+      const up = (a) => a.every((x, i) => !i || x >= a[i - 1]);
+      check(up(meals.map((o) => o.min)) && order.every((o) => o.strips.every(up) && o.strips[0][0] === o.min) && (at < 0 || at === order.length - 1), `${tag}: cheapest first, combos last (${order.map((o) => `${o.title} ₹${o.min}`).join(', ').slice(0, 160)})`);
+      if (width < 800) check(order.every((o) => o.fit === Math.min(3, o.n)), `${tag}: three dishes to a line ${JSON.stringify(order.map((o) => o.fit))}`);
+      const combosChip = page.getByRole('group', { name: 'Filter dishes' }).getByRole('button', { name: 'Combos', exact: true });
+      if (at >= 0 && order.length > 1) {
+        await combosChip.click(); await page.waitForTimeout(150);
+        const only = await page.evaluate(() => [...document.querySelectorAll('main article button[aria-label^="Add "]')].map((b) => b.ariaLabel));
+        check(only.length > 0 && only.every((n) => n.startsWith('Add Combo: ')), `${tag}: Combos button shows only combos (${only.length})`);
+        await combosChip.click();
+      } else check(await combosChip.count() === 0, `${tag}: no Combos button where there are none`);
       for (const name of ['Non-veg', 'Veg']) {
         const b = page.locator('main').getByRole('button', { name, exact: true });
         if (!(await b.count())) continue;

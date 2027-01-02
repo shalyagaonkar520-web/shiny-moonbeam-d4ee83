@@ -65,6 +65,10 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     });
     if (!lines) console.log(`SKIP  ${tag}: nothing under 149 on sale`);
     else check(lines.count === 2 && lines.b === 0 && (lines.a > 100 || lines.room <= 0), `${tag}: each line of dishes scrolls on its own ${JSON.stringify(lines)}`);
+    if (width < 500) {
+      const fit = await page.evaluate(() => [...document.querySelectorAll('.home-strip.home-row')].map((l) => { const b = l.parentElement.getBoundingClientRect(); l.scrollLeft = 0; return [...l.children].filter((c) => c.getBoundingClientRect().right <= b.right + 1).length - Math.min(3, l.children.length); }));
+      check(fit.length > 10 && fit.every((n) => n === 0), `${tag}: every line shows three dishes (${fit.length} lines)`);
+    }
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     for (const [name, mark] of [['Non-veg', 'Non-veg'], ['Veg', 'Veg']]) {
       await page.locator('.home-bar').getByRole('button', { name, exact: true }).click();
@@ -99,7 +103,7 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
         path: location.pathname, h1: document.querySelector('h1')?.textContent, said: Number(document.querySelector('.category-page main').textContent.match(/(\d+) dish/)?.[1]),
         over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         small: [...document.querySelectorAll('.category-page button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.height < 40 || r.width < 40); }).length,
-        list: [...document.querySelectorAll('.category-page article')].map((a) => ({ combo: !!a.querySelector('button[aria-label*="Combo: "]'), price: Number(a.textContent.match(/₹(\d+)/)[1]) })),
+        list: [...document.querySelectorAll('.category-page article')].map((a) => ({ combo: !!a.querySelector('button[aria-label*="Combo: "]'), price: Number(a.querySelector('p').textContent.match(/₹(\d+)/)[1]) })),
       }));
     };
     const top0 = await page.evaluate(() => scrollY);
@@ -108,11 +112,16 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
     const plain = bir.list.filter((d) => !d.combo);
     check(bir.path === '/category/biryani' && bir.h1 === 'Biryani' && top0 === 0 && bir.over <= 0 && !bir.small, `${tag}: Biryani opens its own page, from the top ${JSON.stringify({ ...bir, list: bir.list.length, top0 })}`);
     check(plain.length > 0 && bir.list.length === bir.said && plain.every((d, i) => !i || d.price >= plain[i - 1].price) && bir.list.slice(0, plain.length).every((d) => !d.combo), `${tag}: every dish is listed, cheapest first, combos last (${plain.length} from ₹${plain[0]?.price}, ${bir.list.length - plain.length} combos)`);
+    await page.locator('.category-page main').getByRole('button', { name: 'Combos', exact: true }).click();
+    await page.waitForTimeout(250);
+    const off = await readPage();
+    check(off.list.length > 0 && off.list.every((d) => d.combo) && off.list.length === bir.list.length - plain.length, `${tag}: Combos filter keeps only the biryani combos (${off.list.length})`);
     for (const [name, id] of width < 800 ? [['South Indian', 'south_indian'], ['Combos', 'combos'], ['All', 'all']] : [['Chinese', 'chinese']]) {
       await page.locator('.category-page header').getByRole('button', { name, exact: true }).click();
       await page.waitForFunction((want) => location.pathname === want && document.querySelectorAll('.category-page').length === 1, `/category/${id}`, { timeout: 5000 }).catch(() => {});
       await page.waitForTimeout(450);
       const p = await readPage();
+      if (id !== 'all') { const m = p.list.filter((d) => !d.combo || id === 'combos'); check(m.every((d, i) => !i || d.price >= m[i - 1].price), `${tag}: ${name} page starts with the cheapest (₹${m[0]?.price})`); }
       check(p.path === `/category/${id}` && p.list.length > 0 && p.list.length === p.said && p.over <= 0, `${tag}: ${name} page lists all ${p.said} dishes`);
     }
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));

@@ -7,8 +7,6 @@ import DishImage from '../DishImage';
 interface Props {
   product: any;
   onAdd: (product: any) => void;
-  /** 'tile' for the sideways strips, 'row' for long lists. */
-  layout?: 'tile' | 'row';
   /** The small line under the name; the kitchen's name unless given. */
   sub?: string;
 }
@@ -29,16 +27,17 @@ function AddButton({ product, onAdd }: { product: any; onAdd: (p: any) => void }
   const step = (n: number) => { playSound(SOUNDS.QUANTITY_TICK); updateQuantity(product.id, n); };
   if (!qty) {
     return (
-      <button type="button" onClick={() => onAdd(product)} aria-label={`Add ${product.name}`} className="w-11 h-11 rounded-full bg-white border-2 border-[#ff2e74] text-[#ff2e74] shadow-md flex items-center justify-center active:scale-90 hover:bg-rose-50 transition-transform cursor-pointer">
-        <Plus className="w-5 h-5" strokeWidth={3} />
+      <button type="button" onClick={() => onAdd(product)} aria-label={`Add ${product.name}`} className="group absolute right-0 bottom-0 w-11 h-11 flex items-end justify-end p-1.5 cursor-pointer">
+        {/* Small to look at, full size to tap. */}
+        <span className="w-8 h-8 rounded-full bg-white border-[1.5px] border-[#ff2e74] text-[#ff2e74] shadow-md flex items-center justify-center group-active:scale-90 group-hover:bg-rose-50 transition-transform"><Plus className="w-4 h-4" strokeWidth={2.5} /></span>
       </button>
     );
   }
   return (
-    <div className="h-11 rounded-full bg-[#e11d48] text-white shadow-md flex items-center">
-      <button type="button" onClick={() => step(qty - 1)} aria-label={`Decrease ${product.name}`} className="w-10 h-11 flex items-center justify-center active:scale-90 cursor-pointer"><Minus className="w-4 h-4" strokeWidth={3} /></button>
+    <div className="absolute inset-x-1 bottom-1 mx-auto max-w-[120px] h-10 rounded-full bg-[#e11d48] text-white shadow-md flex items-center">
+      <button type="button" onClick={() => step(qty - 1)} aria-label={`Decrease ${product.name}`} className="flex-1 h-10 flex items-center justify-center active:scale-90 cursor-pointer"><Minus className="w-4 h-4" strokeWidth={2.5} /></button>
       <span className="min-w-4 text-center text-sm font-black">{qty}</span>
-      <button type="button" onClick={() => step(qty + 1)} aria-label={`Increase ${product.name}`} className="w-10 h-11 flex items-center justify-center active:scale-90 cursor-pointer"><Plus className="w-4 h-4" strokeWidth={3} /></button>
+      <button type="button" onClick={() => step(qty + 1)} aria-label={`Increase ${product.name}`} className="flex-1 h-10 flex items-center justify-center active:scale-90 cursor-pointer"><Plus className="w-4 h-4" strokeWidth={2.5} /></button>
     </div>
   );
 }
@@ -46,7 +45,7 @@ function AddButton({ product, onAdd }: { product: any; onAdd: (p: any) => void }
 function Price({ product }: { product: any }) {
   const offer = (product.originalPrice ?? 0) > product.price;
   return (
-    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-base font-black text-gray-900 leading-none">
+    <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm sm:text-[15px] font-black text-gray-900 leading-none">
       {offer ? <span className="home-ticket">₹{product.price}</span> : <span>₹{product.price}</span>}
       {offer && <s className="text-xs font-semibold text-gray-500">₹{product.originalPrice}</s>}
     </p>
@@ -54,39 +53,23 @@ function Price({ product }: { product: any }) {
 }
 
 /** One dish on the home page. Al Amin dishes carry their kitchen's name like the rest. */
-function DishCard({ product, onAdd, layout = 'tile', sub }: Props) {
+function DishCard({ product, onAdd, sub }: Props) {
   const name = product.category === 'Combos' ? product.name.replace(/^Combo: /, '') : product.name;
   const hotel = sub ?? (product.hotelName || (product.category === 'Ice Cakes' ? 'Minto' : 'Hotel Al Amin'));
 
-  if (layout === 'row') {
-    return (
-      <article className="dish-card-cv flex gap-3 bg-white rounded-3xl border border-rose-100 p-2.5">
-        <div className="relative w-24 h-24 min-[360px]:w-28 min-[360px]:h-28 shrink-0 rounded-2xl overflow-hidden bg-rose-50">
-          <DishImage src={product.image} alt="" className="w-full h-full object-cover" />
-        </div>
-        <div className="min-w-0 flex-1 py-1 flex flex-col">
-          <h3 className="text-[15px] font-bold text-gray-900 leading-snug line-clamp-3"><span className="inline-block align-[1px] mr-1.5"><VegMark veg={product.isVeg} /></span>{name}</h3>
-          {hotel && <p className={`text-xs text-gray-600 font-medium mt-0.5 ${sub ? 'line-clamp-2' : 'truncate'}`}>{hotel}</p>}
-          <div className="mt-auto pt-1 flex items-end justify-between gap-2">
-            <div className="min-w-0 pb-2"><Price product={product} /></div>
-            <div className="shrink-0"><AddButton product={product} onAdd={onAdd} /></div>
-          </div>
-        </div>
-      </article>
-    );
-  }
   return (
     <article className="min-w-0 snap-start">
-      <div className="relative aspect-[9/8] rounded-3xl bg-rose-50 border border-rose-100">
+      <div className="relative aspect-square rounded-[20px] bg-rose-50 border border-rose-100">
         <div className="absolute inset-0 rounded-[inherit] overflow-hidden"><DishImage src={product.image} alt="" className="w-full h-full object-cover" /></div>
-        <div className="absolute bottom-1.5 right-1.5"><AddButton product={product} onAdd={onAdd} /></div>
+        <span className="absolute top-1.5 left-1.5 inline-flex p-[2px] rounded-md bg-white shadow-sm"><VegMark veg={product.isVeg} /></span>
+        <AddButton product={product} onAdd={onAdd} />
       </div>
-      <div className="px-1 pt-2.5">
+      <div className="px-0.5 pt-2">
         <Price product={product} />
-        <h3 className={`text-sm font-bold text-gray-900 leading-snug mt-1.5 ${product.category === 'Combos' ? 'line-clamp-4' : 'line-clamp-2'}`}>
-          <span className="inline-block align-[1px] mr-1"><VegMark veg={product.isVeg} /></span>{name}
+        <h3 className={`text-[13px] font-bold text-gray-900 leading-[1.3] mt-1 break-words ${product.category === 'Combos' ? 'line-clamp-5' : 'line-clamp-3'}`}>
+          {name}
         </h3>
-        {hotel && <p className={`text-xs text-gray-600 font-medium mt-0.5 ${sub ? 'line-clamp-2' : 'truncate'}`}>{hotel}</p>}
+        {hotel && <p className={`text-[11px] text-gray-600 mt-0.5 ${sub ? 'line-clamp-2' : 'truncate'}`}>{hotel}</p>}
       </div>
     </article>
   );

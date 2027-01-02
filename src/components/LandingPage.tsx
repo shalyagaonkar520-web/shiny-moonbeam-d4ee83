@@ -182,14 +182,14 @@ const PROMOS = [
 /** Shelves on the home page, in order. Names match the category cards. */
 const HOME_SHELVES: { id: string; title: string; rows: 1 | 2 }[] = [
   { id: 'under149', title: 'Tasty picks under ₹149', rows: 2 },
-  { id: 'combos', title: 'Combos', rows: 1 },
+  { id: 'combos', title: 'Combos', rows: 2 },
   { id: 'biryani', title: 'Biryani', rows: 2 },
-  { id: 'cakes', title: 'Cakes and party items', rows: 1 },
+  { id: 'cakes', title: 'Cakes and party items', rows: 2 },
   { id: 'rolls', title: 'Rolls, burgers and snacks', rows: 2 },
   { id: 'chinese', title: 'Chinese and starters', rows: 2 },
-  { id: 'chats', title: 'Chaats', rows: 1 },
+  { id: 'chats', title: 'Chaats', rows: 2 },
   { id: 'north_indian', title: 'North Indian', rows: 2 },
-  { id: 'drinks', title: 'Drinks and shakes', rows: 1 },
+  { id: 'drinks', title: 'Drinks and shakes', rows: 2 },
 ];
 const SHELF_SIZE = 14;
 /** White card on the grey page. Rails bleed 20px, hence px-5. */
@@ -247,6 +247,7 @@ export default function LandingPage() {
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
   const [priceSort, setPriceSort] = useState<'relevance' | 'low' | 'high'>('relevance');
   const [priceCap, setPriceCap] = useState<number | null>(null);
+  const [combosOnly, setCombosOnly] = useState(false);
   const selectedMindCategory = category?.id ?? null;
   const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('All');
@@ -286,7 +287,7 @@ export default function LandingPage() {
   const chatsOpen = useChatsOpen();
   const chatsClosedBanner =
     !chatsOpen && (selectedMindCategory === 'chats' || selectedCategoryTab === 'Chats') ? (
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold px-4 py-2.5">
+      <div className="rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-bold px-4 py-2.5 mb-3">
         Chats open daily at {CHATS_OPENS_AT_LABEL}. You can browse now and order from {CHATS_OPENS_AT_LABEL}.
       </div>
     ) : null;
@@ -443,6 +444,7 @@ export default function LandingPage() {
     if (dietFilter === 'nonveg' && item.isVeg) return false;
 
     if (priceCap !== null && item.price > priceCap) return false;
+    if (combosOnly && item.category !== 'Combos') return false;
 
     // Search query filter. Every word must appear somewhere in the dish name,
     // category, description or restaurant name, so "mumtaz biryani" and
@@ -463,7 +465,7 @@ export default function LandingPage() {
     }
 
     return true;
-  }), [allProducts, dietFilter, priceCap, searchTerms, selectedMindCategory, selectedCategoryTab]);
+  }), [allProducts, dietFilter, priceCap, combosOnly, searchTerms, selectedMindCategory, selectedCategoryTab]);
 
   // Search puts dishes whose name matches first; price sort overrides that.
   // Inside a category the cheapest dish leads and combo offers come last.
@@ -477,7 +479,7 @@ export default function LandingPage() {
     return priceSort === 'low' ? [...matchedProducts].sort((a, b) => a.price - b.price)
       : priceSort === 'high' ? [...matchedProducts].sort((a, b) => b.price - a.price)
       : searchTerms.length ? [...matchedProducts].sort((a, b) => nameRank(a) - nameRank(b))
-      : selectedMindCategory && selectedMindCategory !== 'combos' ? [...matchedProducts].sort(byCategoryPrice(selectedMindCategory))
+      : selectedMindCategory ? [...matchedProducts].sort(byCategoryPrice(selectedMindCategory))
       : matchedProducts;
   }, [matchedProducts, priceSort, searchTerms, selectedMindCategory]);
 
@@ -487,7 +489,7 @@ export default function LandingPage() {
   // Any change of filter, tab or search starts the list again from the top.
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [searchQuery, dietFilter, selectedMindCategory, selectedCategoryTab, priceSort, priceCap]);
+  }, [searchQuery, dietFilter, selectedMindCategory, selectedCategoryTab, priceSort, priceCap, combosOnly]);
 
   // Append the next page when the sentinel below the grid scrolls into view.
   useEffect(() => {
@@ -549,11 +551,11 @@ export default function LandingPage() {
     title: s.id === 'under149' && priceCap === 99 ? 'Tasty picks under ₹99' : s.title,
     items: arrange(pickProducts.filter((i) => (s.id === 'under149' ? i.price <= 149 && i.price >= 40 && i.category !== 'Combos' : (s.id === 'combos' || i.category !== 'Combos') && inFoodCategory(s.id, i)))),
   })).filter((s) => s.items.length > 0), [pickProducts]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Each open kitchen with its own dishes, one from every category in turn.
+  // Each open kitchen with its own dishes, cheapest first, combo offers last.
   const hotelDishes = useMemo(() => {
     const by = new Map<string, any[]>();
     for (const i of pickProducts) { const k = i.hotelId || 'al_amin'; by.set(k, [...(by.get(k) || []), i]); }
-    return new Map([...by].map(([k, items]) => [k, { from: Math.min(...items.map((i) => i.price)), count: items.length, items: arrange(items, (i) => i.category) }]));
+    return new Map([...by].map(([k, items]) => [k, { from: Math.min(...items.map((i) => i.price)), count: items.length, items: (priceSort === 'high' ? items : [...items].sort((a, b) => Number(a.category === 'Combos') - Number(b.category === 'Combos') || a.price - b.price)).slice(0, SHELF_SIZE) }]));
   }, [pickProducts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollTo = (ref: { current: HTMLElement | null }) => window.setTimeout(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
@@ -596,12 +598,13 @@ export default function LandingPage() {
     setSearchQuery('');
     setDietFilter('all');
     setPriceCap(null);
+    setCombosOnly(false);
     setPriceSort('relevance');
   };
   const dishList = (
     <>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 mt-3">
-        {visibleProducts.map((product) => <DishCard key={product.id} product={product} onAdd={addRef} layout="row" />)}
+      <div className="dish-grid">
+        {visibleProducts.map((product) => <DishCard key={product.id} product={product} onAdd={addRef} />)}
       </div>
       {hasMoreProducts && (
         <div ref={loadMoreRef} className="flex justify-center py-4">
@@ -612,8 +615,14 @@ export default function LandingPage() {
       )}
     </>
   );
+  // On the home page "Combos" opens the combos page; inside a category it keeps
+  // only that category's combo offers.
+  const onCombos = !onCategoryPage ? () => openCategory('combos')
+    : category?.id !== 'combos' && allProducts.some((i) => i.category === 'Combos' && (!category || inFoodCategory(category.id, i))) ? () => setCombosOnly(!combosOnly)
+    : undefined;
   const filterBar = (
-    <FilterRow diet={dietFilter} onDiet={setDietFilter} priceCap={priceCap} onPriceCap={setPriceCap} priceSort={priceSort} onPriceSort={setPriceSort} />
+    <FilterRow diet={dietFilter} onDiet={setDietFilter} priceCap={priceCap} onPriceCap={setPriceCap} priceSort={priceSort} onPriceSort={setPriceSort}
+      cheapestFirst={!!category} combos={combosOnly} onCombos={onCombos} />
   );
   const hotelStatus = (id: string) => {
     if (!isHotelOpen(id)) return 'Closed now';
@@ -821,13 +830,13 @@ export default function LandingPage() {
                     <div key={hotel.id} data-hotel-card={hotel.id} className={CARD}>
                       <button type="button" onClick={() => handleHotelClick(hotel)} aria-label={`${hotel.name}, full menu`} className="w-full mb-4 flex items-start justify-between gap-3 text-left cursor-pointer">
                         <span className="min-w-0">
-                          <span className="block text-xl sm:text-2xl font-black tracking-tight leading-tight">{hotel.name}</span>
+                          <span className="block text-lg sm:text-xl font-black tracking-tight leading-tight">{hotel.name}</span>
                           <span className="block text-sm font-medium text-gray-700 mt-1"><span className={`font-bold ${status === 'Open' ? 'text-emerald-700' : 'text-[#be123c]'}`}>{status}</span> • {hotel.tagline}</span>
                           <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-gray-700"><BadgePercent className="w-4 h-4 text-[#e11d48]" />Items from ₹{menu.from}</span>
                         </span>
                         <span className="shrink-0 w-11 h-11 rounded-full bg-gray-100 flex items-center justify-center"><ChevronRight className="w-5 h-5" strokeWidth={2.5} /></span>
                       </button>
-                      <Rail label={`${hotel.name} dishes`} className="home-row">
+                      <Rail label={`${hotel.name} dishes`} rows={2} className="home-row">
                         {menu.items.map((p) => <DishCard key={p.id} product={p} onAdd={addRef} sub="" />)}
                       </Rail>
                     </div>
@@ -860,7 +869,7 @@ export default function LandingPage() {
 
             <section ref={allDishesRef} className={`${CARD} scroll-mt-[124px]`}>
               <div className="flex items-baseline justify-between gap-3 mb-3">
-                <h2 className="text-gray-900 font-black text-xl sm:text-2xl tracking-tight">
+                <h2 className="text-gray-900 font-black text-lg sm:text-xl tracking-tight">
                   All dishes
                 </h2>
                 <span className="text-sm font-bold text-gray-600">{filteredProducts.length} dishes</span>

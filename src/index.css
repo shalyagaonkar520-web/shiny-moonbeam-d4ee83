@@ -6,6 +6,11 @@
 @theme {
   --font-sans: "Outfit", "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-heading: "Poppins", "Outfit", sans-serif;
+  /* The owner wants light, calm text: headings 600, names and buttons 500. */
+  --font-weight-black: 600;
+  --font-weight-extrabold: 600;
+  --font-weight-bold: 500;
+  --font-weight-semibold: 500;
   
   /* Swish-Inspired Premium Dark Theme Palette */
   --color-brand: #4CD964; /* Swish Fresh Green */
@@ -383,13 +388,13 @@
   clip-path: polygon(0 8%, 5% 0, 95% 0, 100% 10%, 96% 24%, 100% 38%, 96% 52%, 100% 66%, 96% 80%, 100% 94%, 94% 100%, 6% 100%, 0 92%, 4% 78%, 0 64%, 4% 50%, 0 36%, 4% 22%);
 }
 
-/* Dish cards in a sideways line. Two and a half show on a phone, so it is
-   plain there is more to swipe to. */
 /* A category tab must land exactly on its category, so a hotel menu keeps its
    real heights instead of skipping what is off screen. */
 .hotel-menu section, .hotel-menu .dish-card-cv { content-visibility: visible; }
 .home-strip { scroll-snap-type: x proximity; }
-.home-row > * { flex: 0 0 clamp(118px, 37vw, 190px); }
+.home-row > * { flex: 0 0 clamp(72px, calc((100vw - 88px) / 3), 132px); } /* three to a line on a phone */
+.dish-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; }
+@media (min-width: 640px) { .dish-grid { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); } }
 .bulk-row > * { flex-basis: clamp(148px, 40vw, 210px); }
 
 /* ------------------------------------------------------------------------
