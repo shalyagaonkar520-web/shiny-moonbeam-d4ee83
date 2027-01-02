@@ -270,6 +270,7 @@ export default function App() {
               <Suspense fallback={<FoodLoader />}>
                 <Routes key={liveMenuVersion}>
                   <Route path="/" element={<LandingPage />} />
+                  <Route path="/category/:categoryId" element={<LandingPage />} />
                   <Route path="/food" element={<CategoryPage type="food" />} />
                   <Route path="/grocery" element={<CategoryPage type="grocery" />} />
                   <Route path="/cart" element={<Navigate to="/checkout" replace />} />

@@ -7,7 +7,7 @@ export default function BottomNav() {
   const { items } = useCartStore();
   const itemCount = items.reduce((acc, item) => acc + item.quantity, 0);
 
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) => location.pathname === path || (path === '/' && location.pathname.startsWith('/category/'));
 
   // Admin and ID Partner screens are work screens, not shopping ones.
   if (location.pathname.startsWith('/admin/') || location.pathname.startsWith('/partner')) return null;

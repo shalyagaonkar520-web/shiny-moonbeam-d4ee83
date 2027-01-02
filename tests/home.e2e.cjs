@@ -88,19 +88,39 @@ const location = { state: { deliveryLocation: { lat: 14.9621, lng: 74.7097, addr
       return { top: n.top, gap: Math.round(b.top - n.bottom), photos: document.querySelectorAll('.home-bar img').length, names: getComputedStyle(document.querySelector('.home-names')).opacity, share: (b.bottom - n.top) / innerHeight, hotels: document.querySelectorAll('[data-hotel-card]').length };
     });
     check(bar.top === 0 && bar.gap === 0 && bar.photos === 0 && bar.names === '1' && bar.share < 0.2, `${tag}: names and filters stay on top, without photos ${JSON.stringify(bar)}`);
-    await page.locator('.home-names').getByRole('button', { name: 'Chats', exact: true }).click();
-    await page.waitForTimeout(1200);
-    const picked = await page.evaluate(() => ({ first: Math.round((document.querySelector('main main article') || document.body).getBoundingClientRect().top), bar: Math.round(document.querySelector('.home-bar').getBoundingClientRect().bottom) }));
-    check(picked.first >= picked.bar && picked.first < height, `${tag}: a name tapped on top shows its dishes ${JSON.stringify(picked)}`);
+    // A category opens its own page with every dish: cheapest first, combos last.
+    const before = await page.evaluate(() => scrollY);
     await page.locator('.home-names').getByRole('button', { name: 'Biryani', exact: true }).click();
+    await page.waitForSelector('.category-page', { timeout: 6000 }).catch(() => {});
+    await page.waitForTimeout(500);
+    const readPage = async () => {
+      for (let n = 0; n < 12 && await page.getByRole('button', { name: /^Show more dishes/ }).count(); n++) { await page.getByRole('button', { name: /^Show more dishes/ }).evaluate((b) => b.click()).catch(() => {}); await page.waitForTimeout(100); }
+      return page.evaluate(() => ({
+        path: location.pathname, h1: document.querySelector('h1')?.textContent, said: Number(document.querySelector('.category-page main').textContent.match(/(\d+) dish/)?.[1]),
+        over: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        small: [...document.querySelectorAll('.category-page button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.height < 40 || r.width < 40); }).length,
+        list: [...document.querySelectorAll('.category-page article')].map((a) => ({ combo: !!a.querySelector('button[aria-label*="Combo: "]'), price: Number(a.textContent.match(/₹(\d+)/)[1]) })),
+      }));
+    };
+    const top0 = await page.evaluate(() => scrollY);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/cat-${width}.png` });
+    const bir = await readPage();
+    const plain = bir.list.filter((d) => !d.combo);
+    check(bir.path === '/category/biryani' && bir.h1 === 'Biryani' && top0 === 0 && bir.over <= 0 && !bir.small, `${tag}: Biryani opens its own page, from the top ${JSON.stringify({ ...bir, list: bir.list.length, top0 })}`);
+    check(plain.length > 0 && bir.list.length === bir.said && plain.every((d, i) => !i || d.price >= plain[i - 1].price) && bir.list.slice(0, plain.length).every((d) => !d.combo), `${tag}: every dish is listed, cheapest first, combos last (${plain.length} from ₹${plain[0]?.price}, ${bir.list.length - plain.length} combos)`);
+    for (const [name, id] of width < 800 ? [['South Indian', 'south_indian'], ['Combos', 'combos'], ['All', 'all']] : [['Chinese', 'chinese']]) {
+      await page.locator('.category-page header').getByRole('button', { name, exact: true }).click();
+      await page.waitForFunction((want) => location.pathname === want && document.querySelectorAll('.category-page').length === 1, `/category/${id}`, { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(450);
+      const p = await readPage();
+      check(p.path === `/category/${id}` && p.list.length > 0 && p.list.length === p.said && p.over <= 0, `${tag}: ${name} page lists all ${p.said} dishes`);
+    }
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await page.waitForSelector('.home-bar', { timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(900);
-    for (let n = 0; n < 12 && await page.getByRole('button', { name: /^Show more dishes/ }).count(); n++) { await page.getByRole('button', { name: /^Show more dishes/ }).evaluate((b) => b.click()); await page.waitForTimeout(120); }
-    const order = await page.evaluate(() => [...document.querySelectorAll('main main article')].map((a) => ({ combo: !!a.querySelector('button[aria-label*="Combo: "]'), price: Number(a.textContent.match(/₹(\d+)/)[1]) })));
-    const plain = order.filter((d) => !d.combo), firstCombo = order.findIndex((d) => d.combo);
-    check(plain.length > 0 && plain.every((d, i) => !i || d.price >= plain[i - 1].price) && (firstCombo < 0 || firstCombo === plain.length), `${tag}: Biryani starts with the cheapest, combos last (${plain.length} dishes from ₹${plain[0]?.price}, ${order.length - plain.length} combos)`);
-    if (SHOTS) { await page.evaluate(() => window.scrollTo({ top: 560, behavior: 'instant' })); await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/bir-${width}.png` }); }
-    await page.locator('.home-names').getByRole('button', { name: 'All', exact: true }).click();
-    await page.waitForTimeout(700);
+    const back = await page.evaluate(() => ({ path: location.pathname, y: scrollY }));
+    check(back.path === '/' && Math.abs(back.y - before) < 400, `${tag}: Back returns home to the same place ${JSON.stringify({ ...back, before })}`);
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     await page.waitForTimeout(300);
     const icons = await page.evaluate(() => { const r = [...document.querySelectorAll('.hotel-icon')]; const b = document.querySelector('.home-bar').getBoundingClientRect(); return { count: r.length, below: r[0]?.getBoundingClientRect().top - b.bottom, broken: r.filter((x) => { const i = x.querySelector('img'); return i.complete && !i.naturalWidth; }).length, namesHidden: getComputedStyle(document.querySelector('.home-names')).visibility, quickOver: innerWidth < 768 && getComputedStyle(document.querySelector('button[aria-label="Quick Order"]')).visibility !== 'hidden' }; });

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import LiveBanners from './LiveBanners';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useParams, Navigate, Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Search, ChevronDown, X, ShoppingBag, Phone, HelpCircle, MessageCircle, ChevronRight, Navigation, SquareCheckBig, BadgePercent
+  Search, ChevronDown, X, ShoppingBag, Phone, HelpCircle, MessageCircle, ChevronLeft, ChevronRight, Navigation, SquareCheckBig, BadgePercent
 } from 'lucide-react';
 import { useMenuStore } from '../store/menuStore';
 import { useCartStore } from '../store/cartStore';
@@ -30,12 +30,14 @@ import DishCard from './home/DishCard';
 import FilterRow from './home/FilterRow';
 import TopBar from './home/TopBar';
 import HotelIcons from './home/HotelIcons';
+import CategoryNames from './home/CategoryNames';
 import CategoryCards, { type CategoryCard } from './home/CategoryCards';
 import { HOTEL_COVERS } from '../data/hotelCovers';
 import { pickHero } from '../data/heroes';
 import { useLiveContentStore } from '../store/liveContentStore';
 import { freeDeliveryReasonAt } from '../lib/freeDeliveryDays';
 import { toPanelHotelId } from '../lib/liveMenuApply';
+import { FOOD_CATEGORIES, inFoodCategory, byCategoryPrice, categoryFrom } from '../data/foodCategories';
 import { FEATURED_COMBO_KEYS } from '../data/combos';
 
 const ROTATING_SEARCH_PLACEHOLDERS = [
@@ -165,55 +167,6 @@ const PARTNER_HOTELS = [...PARTNER_HOTELS_LIST].sort((a, b) => {
   return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
 });
 
-// The category cards under the hero.
-const WHATS_ON_YOUR_MIND = [
-  {
-    id: 'combos',
-    name: 'Combos',
-    image: '/cut/lollipop.webp'
-  },
-  {
-    id: 'chats',
-    name: 'Chats',
-    image: '/cut/panipuri.webp'
-  },
-  {
-    id: 'biryani',
-    name: 'Biryani',
-    image: '/cut/biryani.webp'
-  },
-  {
-    id: 'north_indian',
-    name: 'North Indian',
-    image: '/cut/dal.webp'
-  },
-  {
-    id: 'south_indian',
-    name: 'South Indian',
-    image: '/cut/parota.webp'
-  },
-  {
-    id: 'chinese',
-    name: 'Chinese',
-    image: '/cut/noodles.webp'
-  },
-  {
-    id: 'rolls',
-    name: 'Rolls',
-    image: '/cut/shawarma.webp'
-  },
-  {
-    id: 'cakes',
-    name: 'Cakes',
-    image: '/cut/cake.webp'
-  },
-  {
-    id: 'drinks',
-    name: 'Drinks',
-    image: '/cut/drinks.webp'
-  }
-];
-
 // Lowest dish price of each new shop, read from its menu so the banner never goes stale.
 const minPrice = (menu: { items: { price: number }[] }[]) => Math.min(...menu.flatMap((c) => c.items.map((i) => i.price)));
 const NEW_SHOP_MIN = { moidin: minPrice(MOIDIN_VADAPAV_MENU), alameen: minPrice(ALAMEEN_VEG_CAFE_MENU) };
@@ -225,38 +178,6 @@ const PROMOS = [
   { to: '/hotel-alameen-veg-cafe', title: 'Alameen Veg Cafe', line: `Pure veg, from ₹${NEW_SHOP_MIN.alameen}`, cta: 'View menu', image: '/menu/vegcafe/gadbad-ice-cream.jpg', cut: false, tone: 'bg-[#ffd3e2] text-[#881337]' },
   { to: '/clean', title: 'MM Clean', line: 'Home cleaning, pay after the service', cta: 'Know more', image: '', cut: false, tone: 'bg-emerald-100 text-emerald-950' },
 ];
-
-/** Which dishes each category card shows. */
-function inMindCategory(id: string, item: any): boolean {
-  if (id === 'chats') {
-    return item.category === 'Chats';
-  }
-  if (id === 'combos') {
-    return item.category === 'Combos';
-  }
-  if (id === 'biryani') {
-    return item.category === 'Biryani' || item.name.toLowerCase().includes('biryani') || item.name.toLowerCase().includes('kushka');
-  }
-  if (id === 'north_indian') {
-    return item.category === 'Veg / Gravy' || item.category === 'Roti' || item.name.toLowerCase().includes('paneer') || item.name.toLowerCase().includes('dal');
-  }
-  if (id === 'south_indian') {
-    return item.name.toLowerCase().includes('parota') || item.name.toLowerCase().includes('chapati') || item.name.toLowerCase().includes('roti') || item.name.toLowerCase().includes('rice');
-  }
-  if (id === 'chinese') {
-    return item.category === 'Starters' || item.name.toLowerCase().includes('fried rice') || item.name.toLowerCase().includes('noodles') || item.name.toLowerCase().includes('manchurian') || item.name.toLowerCase().includes('chilli');
-  }
-  if (id === 'rolls') {
-    return item.category === 'Fast Food' || item.category === 'Burgers & Rolls' || item.name.toLowerCase().includes('roll') || item.name.toLowerCase().includes('shawarma') || item.name.toLowerCase().includes('burger');
-  }
-  if (id === 'cakes') {
-    return ['Party Special', 'Party Items', 'Snacks'].includes(item.category) || item.name.toLowerCase().includes('cake');
-  }
-  if (id === 'drinks') {
-    return item.category === 'Drinks' || item.name.toLowerCase().includes('shake') || item.name.toLowerCase().includes('coke') || item.name.toLowerCase().includes('mojito');
-  }
-  return true;
-}
 
 /** Shelves on the home page, in order. Names match the category cards. */
 const HOME_SHELVES: { id: string; title: string; rows: 1 | 2 }[] = [
@@ -290,8 +211,25 @@ function mixKitchens(items: any[], keyOf = (i: any) => i.hotelId || 'al_amin'): 
   return out;
 }
 
+// Where the home page was scrolled to when a category was opened, so Back
+// returns to the same place.
+let homeScroll = 0;
+
+/** The home page, and at /category/<id> the page with every dish of one category. */
 export default function LandingPage() {
+  const { categoryId } = useParams();
+  const category = FOOD_CATEGORIES.find((c) => c.id === categoryId);
+  const onCategoryPage = categoryId !== undefined;
+  useEffect(() => {
+    if (onCategoryPage) { window.scrollTo({ top: 0, behavior: 'instant' }); return; }
+    if (!homeScroll) return;
+    window.scrollTo({ top: homeScroll, behavior: 'instant' });
+    const t = window.setTimeout(() => { homeScroll = 0; }, 1000);
+    return () => clearTimeout(t);
+  }, [categoryId, onCategoryPage]);
+
   useSEO(
+    category ? `${category.name} in Yellapur - order from Minto` :
     "Minto (formerly Moms Magic) - Food Delivery in Yellapur | Biryani, Chaats & More",
     "Minto, formerly Moms Magic: order Chicken Biryani, Shawarma, Chaats, Noodles, Veg Meals, Fast Food and Special Combo Offers from Minto. Fast food delivery in Yellapur, Dandeli and nearby areas. Free delivery on Saturday and Sunday."
   );
@@ -309,13 +247,13 @@ export default function LandingPage() {
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'nonveg'>('all');
   const [priceSort, setPriceSort] = useState<'relevance' | 'low' | 'high'>('relevance');
   const [priceCap, setPriceCap] = useState<number | null>(null);
-  const [selectedMindCategory, setSelectedMindCategory] = useState<string | null>(null);
+  const selectedMindCategory = category?.id ?? null;
+  const cartCount = useCartStore((s) => s.items.reduce((n, i) => n + i.quantity, 0));
   const [selectedCategoryTab, setSelectedCategoryTab] = useState<string>('All');
   const [showHelpToOrder, setShowHelpToOrder] = useState(false);
   const bestsellersRef = useRef<HTMLDivElement>(null);
   const hotelsRef = useRef<HTMLDivElement>(null);
   const allDishesRef = useRef<HTMLElement>(null);
-  const categoriesRef = useRef<HTMLDivElement>(null);
   // The home grid lists every hotel's menu (230+ dishes). Rendering them all at
   // once costs about 6,500 DOM nodes and made scrolling noticeably heavier on a
   // phone, so cards are appended a page at a time as the user reaches the end.
@@ -516,7 +454,7 @@ export default function LandingPage() {
 
     // What's on your mind filter
     if (selectedMindCategory) {
-      return inMindCategory(selectedMindCategory, item);
+      return inFoodCategory(selectedMindCategory, item);
     }
 
     // Category tab filter
@@ -539,7 +477,7 @@ export default function LandingPage() {
     return priceSort === 'low' ? [...matchedProducts].sort((a, b) => a.price - b.price)
       : priceSort === 'high' ? [...matchedProducts].sort((a, b) => b.price - a.price)
       : searchTerms.length ? [...matchedProducts].sort((a, b) => nameRank(a) - nameRank(b))
-      : selectedMindCategory && selectedMindCategory !== 'combos' ? [...matchedProducts].sort((a, b) => Number(a.category === 'Combos') - Number(b.category === 'Combos') || a.price - b.price)
+      : selectedMindCategory && selectedMindCategory !== 'combos' ? [...matchedProducts].sort(byCategoryPrice(selectedMindCategory))
       : matchedProducts;
   }, [matchedProducts, priceSort, searchTerms, selectedMindCategory]);
 
@@ -596,7 +534,7 @@ export default function LandingPage() {
   );
   const categoryCards: CategoryCard[] = useMemo(() => [
     { id: null, name: 'All', image: '/cut/samosa.webp', from: null },
-    ...WHATS_ON_YOUR_MIND.map((c) => ({ ...c, from: lowest(dietProducts.filter((i) => inMindCategory(c.id, i))) })),
+    ...FOOD_CATEGORIES.map((c) => ({ ...c, from: categoryFrom(c.id, dietProducts) })),
   ], [dietProducts]);
   // Under ₹99 / ₹149 / ₹299 and the sort apply to every shelf and hotel on the page.
   const pickProducts = useMemo(() => {
@@ -609,7 +547,7 @@ export default function LandingPage() {
   const shelves = useMemo(() => HOME_SHELVES.map((s) => ({
     ...s,
     title: s.id === 'under149' && priceCap === 99 ? 'Tasty picks under ₹99' : s.title,
-    items: arrange(pickProducts.filter((i) => (s.id === 'under149' ? i.price <= 149 && i.price >= 40 && i.category !== 'Combos' : (s.id === 'combos' || i.category !== 'Combos') && inMindCategory(s.id, i)))),
+    items: arrange(pickProducts.filter((i) => (s.id === 'under149' ? i.price <= 149 && i.price >= 40 && i.category !== 'Combos' : (s.id === 'combos' || i.category !== 'Combos') && inFoodCategory(s.id, i)))),
   })).filter((s) => s.items.length > 0), [pickProducts]); // eslint-disable-line react-hooks/exhaustive-deps
   // Each open kitchen with its own dishes, one from every category in turn.
   const hotelDishes = useMemo(() => {
@@ -619,15 +557,11 @@ export default function LandingPage() {
   }, [pickProducts]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scrollTo = (ref: { current: HTMLElement | null }) => window.setTimeout(() => ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  // Every category has its own page. From one category to the next the page is
+  // replaced, so Back always leads home.
   const openCategory = (id: string | null) => {
-    setSelectedMindCategory(id);
-    setSelectedCategoryTab('All');
-  };
-  const pickCategory = (id: string | null) => {
-    openCategory(id);
-    // Tapped from the bar that stays on top: show the result from its start.
-    const top = categoriesRef.current?.getBoundingClientRect().top ?? 0;
-    if (top < 108) scrollTo(categoriesRef);
+    if (!onCategoryPage) homeScroll = window.scrollY;
+    navigate(`/category/${id ?? 'all'}`, { replace: onCategoryPage });
   };
   const seeAll = (id: string) => {
     if (id === 'under149') {
@@ -636,12 +570,11 @@ export default function LandingPage() {
       return;
     }
     openCategory(id);
-    scrollTo(categoriesRef);
   };
   const heroWant = hero.link.startsWith('category:') ? hero.link.slice(9).trim().toLowerCase() : '';
-  const heroCategory = heroWant ? WHATS_ON_YOUR_MIND.find((c) => c.id === heroWant || c.name.toLowerCase() === heroWant) : undefined;
+  const heroCategory = heroWant ? FOOD_CATEGORIES.find((c) => c.id === heroWant || c.name.toLowerCase() === heroWant) : undefined;
   // "Biryani from ₹99" must be a biryani's price, not the cheapest dish in town.
-  const heroFrom = lowest(dietProducts.filter((i) => i.price >= 10 && (!heroCategory || inMindCategory(heroCategory.id, i))));
+  const heroFrom = heroCategory ? categoryFrom(heroCategory.id, dietProducts) : lowest(dietProducts.filter((i) => i.price >= 10));
   const pressHero = () => {
     const link = hero.link || '';
     if (heroCategory) { seeAll(heroCategory.id); return; }
@@ -659,7 +592,7 @@ export default function LandingPage() {
 
   const searching = !!searchQuery.trim();
   const clearFilters = () => {
-    openCategory(null);
+    setSelectedCategoryTab('All');
     setSearchQuery('');
     setDietFilter('all');
     setPriceCap(null);
@@ -688,6 +621,55 @@ export default function LandingPage() {
     if (id === 'chetana-masalapuri-center' && !chatsOpen) return `Opens ${CHATS_OPENS_AT_LABEL}`;
     return 'Open';
   };
+
+  if (onCategoryPage) {
+    if (!category && categoryId !== 'all') return <Navigate to="/" replace />;
+    const title = category?.name ?? 'All dishes';
+    const from = category ? categoryFrom(category.id, filteredProducts) : null;
+    return (
+      <div className="category-page min-h-screen overflow-x-clip bg-[#eff0f3] text-gray-900 font-sans pb-40">
+        <header className="safe-top sticky top-0 z-40 bg-[#e11d48] text-white">
+          <div className="max-w-6xl mx-auto px-2 sm:px-4 h-14 flex items-center gap-1">
+            <button type="button" onClick={() => (window.history.state?.idx > 0 ? navigate(-1) : navigate('/'))} aria-label="Back" className="w-11 h-11 shrink-0 rounded-full flex items-center justify-center hover:bg-[#be123c] active:scale-95 cursor-pointer"><ChevronLeft className="w-6 h-6" strokeWidth={2.5} /></button>
+            <h1 className="flex-1 min-w-0 text-base sm:text-lg font-black truncate">{title}</h1>
+            <button type="button" onClick={() => navigate('/checkout')} aria-label={`View cart, ${cartCount} items`} className="relative w-11 h-11 shrink-0 rounded-full flex items-center justify-center hover:bg-[#be123c] active:scale-95 cursor-pointer">
+              <ShoppingBag className="w-5 h-5" />
+              {cartCount > 0 && <span className="absolute top-0.5 right-0 min-w-5 h-5 px-1 rounded-full bg-[#ffe500] text-gray-950 text-[11px] font-black flex items-center justify-center">{cartCount}</span>}
+            </button>
+          </div>
+          <div className="bg-white border-b border-gray-200"><CategoryNames cards={categoryCards} selected={selectedMindCategory} onSelect={openCategory} /></div>
+        </header>
+        <main className="max-w-6xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+          <div className={CARD}>
+            <div className="flex items-center gap-4">
+              <img src={category?.image ?? '/cut/samosa.webp'} alt="" className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 object-contain drop-shadow-[0_5px_6px_rgba(120,20,50,0.22)]" />
+              <p className="min-w-0">
+                <span className="block text-xl sm:text-2xl font-black tracking-tight leading-tight">{title}</span>
+                <span className="block text-sm font-semibold text-gray-700 mt-1">{filteredProducts.length} {filteredProducts.length === 1 ? 'dish' : 'dishes'}{from !== null && `, from ₹${from}`}</span>
+              </p>
+            </div>
+            <div className="relative mt-4">
+              <Search className="w-5 h-5 text-gray-500 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input type="text" inputMode="search" enterKeyHint="search" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} placeholder={category ? `Search in ${title}` : 'Search all dishes'} aria-label={`Search in ${title}`} className="w-full h-[52px] bg-white border border-gray-300 text-base font-medium rounded-full pl-12 pr-12 placeholder-gray-500 focus:outline-none focus:border-[#e11d48] focus:ring-4 focus:ring-rose-200" />
+              {searchQuery && <button type="button" onClick={() => setSearchQuery('')} aria-label="Clear search" className="absolute right-1 top-1 w-11 h-11 flex items-center justify-center text-gray-600 cursor-pointer"><X className="w-5 h-5" /></button>}
+            </div>
+            <div className="mt-3">{filterBar}</div>
+          </div>
+          <section aria-label={`${title}, every dish`} className={CARD}>
+            {chatsClosedBanner}
+            {filteredProducts.length === 0 ? (
+              <div className="text-center py-12">
+                <ShoppingBag className="w-12 h-12 text-rose-200 mx-auto mb-3" />
+                <p className="text-gray-800 font-bold text-base">Nothing here right now</p>
+                <p className="text-sm text-gray-600 mt-1">The kitchen may be closed, or a filter is hiding dishes.</p>
+                <button type="button" onClick={clearFilters} className="mt-4 text-sm font-bold text-[#be123c] bg-rose-50 px-5 min-h-11 rounded-full cursor-pointer">Clear filters</button>
+              </div>
+            ) : dishList}
+          </section>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen overflow-x-clip bg-[#eff0f3] text-gray-900 font-sans pb-36">
@@ -745,10 +727,10 @@ export default function LandingPage() {
         <>
           <div className="bg-white pt-2">
             <div className="max-w-6xl mx-auto px-4">
-              <CategoryCards cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory} />
+              <CategoryCards cards={categoryCards} selected={selectedMindCategory} onSelect={openCategory} />
             </div>
           </div>
-          <TopBar cards={categoryCards} selected={selectedMindCategory} onSelect={pickCategory}>{filterBar}</TopBar>
+          <TopBar cards={categoryCards} selected={selectedMindCategory} onSelect={openCategory}>{filterBar}</TopBar>
           <div className="max-w-6xl mx-auto mt-3 sm:px-4">
             <div className="home-wave bg-[#1d4ed8] text-white px-5 pt-5 pb-6">
               <HotelIcons
@@ -760,7 +742,6 @@ export default function LandingPage() {
         </>
       )}
 
-      <div ref={categoriesRef} aria-hidden="true" className="scroll-mt-[108px]" />
       <main className="max-w-6xl mx-auto px-3 sm:px-4 mt-4 space-y-4">
         {searching ? (
           <section className={CARD}>
@@ -783,8 +764,6 @@ export default function LandingPage() {
           </section>
         ) : (
           <>
-            {!selectedMindCategory && (
-              <>
                 <LiveBanners />
 
                 <div ref={bestsellersRef} className="scroll-mt-[124px] space-y-4">
@@ -878,23 +857,19 @@ export default function LandingPage() {
                     </Rail>
                   </div>
                 ))}
-              </>
-            )}
 
             <section ref={allDishesRef} className={`${CARD} scroll-mt-[124px]`}>
               <div className="flex items-baseline justify-between gap-3 mb-3">
                 <h2 className="text-gray-900 font-black text-xl sm:text-2xl tracking-tight">
-                  {selectedMindCategory ? WHATS_ON_YOUR_MIND.find((c) => c.id === selectedMindCategory)?.name : 'All dishes'}
+                  All dishes
                 </h2>
                 <span className="text-sm font-bold text-gray-600">{filteredProducts.length} dishes</span>
               </div>
-              {!selectedMindCategory && (
                 <div className="-mx-5 px-5 flex items-center gap-2 overflow-x-auto no-scrollbar pb-3">
                   {CATEGORY_TABS.filter((cat) => cat === 'All' || allProducts.some((i) => i.category === cat)).map((cat) => (
                     <button key={cat} type="button" aria-pressed={selectedCategoryTab === cat} onClick={() => setSelectedCategoryTab(cat)} className={`shrink-0 text-sm font-bold px-4 min-h-11 rounded-full cursor-pointer transition-colors ${selectedCategoryTab === cat ? 'bg-[#e11d48] text-white' : 'bg-white text-gray-800 border border-gray-300 hover:bg-gray-50'}`}>{cat}</button>
                   ))}
                 </div>
-              )}
               {chatsClosedBanner}
               {filteredProducts.length === 0 ? (
                 <div className="text-center py-14 bg-white rounded-3xl border border-rose-100 p-8 mt-3">

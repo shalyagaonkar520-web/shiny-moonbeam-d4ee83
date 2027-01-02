@@ -16,14 +16,14 @@ export default function FoodBotLauncher() {
   // On a phone the button would cover the hotel icons, so it waits for a scroll.
   const [covering, setCovering] = useState(false);
   useEffect(() => {
-    const update = () => setCovering(window.innerWidth < 768 && window.scrollY < 150);
+    const update = () => setCovering(window.innerWidth < 768 && window.scrollY < 150 && SHOW_ON.includes(pathname));
     update();
     window.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); };
   }, [pathname]);
 
-  if (!SHOW_ON.includes(pathname) && !open) return null;
+  if (!SHOW_ON.includes(pathname) && !pathname.startsWith('/category/') && !open) return null;
 
   return (
     <>

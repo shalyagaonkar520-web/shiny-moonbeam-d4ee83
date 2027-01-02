@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { Phone } from 'lucide-react';
 import { db, firebaseReady } from '../firebase';
 
 /**
@@ -61,10 +62,10 @@ export default function SiteClosedGate({ children }: { children: React.ReactNode
           little later — we'll be right here.
         </p>
         <a
-          href="tel:+919606001790"
-          className="inline-flex items-center justify-center min-h-[44px] px-6 py-3 rounded-2xl bg-[#e11d48] text-white font-bold shadow-md shadow-rose-200 active:scale-95 transition-transform"
+          href="tel:+919483235488"
+          className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 py-3 rounded-2xl bg-[#e11d48] text-white font-bold shadow-md shadow-rose-200 active:scale-95 transition-transform"
         >
-          Call us
+          <Phone className="w-5 h-5" /> Call us: 94832 35488
         </a>
       </div>
     </div>
