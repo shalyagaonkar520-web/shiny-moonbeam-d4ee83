@@ -1,6 +1,7 @@
 // Team Telegram message for an order group, built on the server from the saved
 // order documents. Nothing in it comes from free text a browser can choose.
 import { adminDb } from './_firebaseAdmin.js';
+import { telegramApi } from './_telegram.js';
 import { priceOrder } from './_pricing.js';
 import { fetchRazorpayPayment } from './_payments.js';
 
@@ -77,18 +78,7 @@ export async function sendTelegram(text) {
     console.error('Telegram not configured (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)');
     return false;
   }
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
-    });
-    if (!res.ok) console.error('Telegram send failed', res.status, await res.text().catch(() => ''));
-    return res.ok;
-  } catch (err) {
-    console.error('Telegram send failed', err);
-    return false;
-  }
+  return (await telegramApi('sendMessage', { chat_id: chatId, text, parse_mode: 'HTML', disable_web_page_preview: true })).ok;
 }
 
 /**

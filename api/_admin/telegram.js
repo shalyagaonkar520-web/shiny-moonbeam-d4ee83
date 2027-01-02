@@ -10,6 +10,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { adminDb } from '../_firebaseAdmin.js';
+import { telegramApi, currentChat } from '../_telegram.js';
 import { handleUpdate, istDayRange, istDateKey } from '../_alaminReport.js';
 import { handleMoney, hotelText } from '../_moneyBot.js';
 import { moneyStore } from '../_moneyStore.js';
@@ -33,6 +34,8 @@ function sameSecret(a, b) {
 export async function allowedChat(update, ask = call) {
   const chat = String(update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id ?? '');
   if (!chat || chat === moneyChat()) return chat;
+  // The same group under the id it got when Telegram upgraded it.
+  if (chat.startsWith('-100') && chat === (await currentChat(moneyChat()))) return chat;
   const group = String(process.env.TELEGRAM_CHAT_ID || '').trim();
   if (chat.startsWith('-') || process.env.TELEGRAM_OWNER_CHAT_ID || !group.startsWith('-')) return '';
   const member = await ask('getChatMember', { chat_id: group, user_id: Number(chat) });
@@ -40,13 +43,8 @@ export async function allowedChat(update, ask = call) {
 }
 
 export async function call(method, payload) {
-  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!res.ok) { console.error('telegram api failed', method, res.status); return null; }
-  return (await res.json()).result ?? true;
+  const out = await telegramApi(method, payload);
+  return out.ok ? out.result ?? true : null;
 }
 
 /** What was said in a voice note, or a sentence saying why it could not be heard. */
@@ -88,7 +86,36 @@ async function status() {
   ].join('\n');
 }
 
+/**
+ * GET with the webhook secret: why messages are not arriving, in Telegram's own
+ * words. Posts nothing in the chat and returns no token, id or figure.
+ */
+async function diagnose() {
+  const group = process.env.TELEGRAM_CHAT_ID;
+  const [me, hook, orders, money] = await Promise.all([
+    telegramApi('getMe'),
+    telegramApi('getWebhookInfo'),
+    telegramApi('sendChatAction', { chat_id: group, action: 'typing' }),
+    telegramApi('sendChatAction', { chat_id: moneyChat(), action: 'typing' }),
+  ]);
+  const member = me.ok ? await telegramApi('getChatMember', { chat_id: group, user_id: me.result?.id }) : null;
+  const said = (r) => (r.ok ? 'ok' : `${r.status} ${r.description}`);
+  return {
+    bot: me.ok ? me.result?.username : said(me),
+    readsAllGroupMessages: me.result?.can_read_all_group_messages,
+    botInGroup: member && (member.ok ? member.result?.status : said(member)),
+    ordersChat: said(orders),
+    moneyChat: said(money),
+    ownerChatSet: !!process.env.TELEGRAM_OWNER_CHAT_ID,
+    groupMoved: (await currentChat(group)) !== String(group || '').trim(),
+    webhook: hook.ok ? { url: hook.result?.url, waiting: hook.result?.pending_update_count, lastError: hook.result?.last_error_message, lastErrorAt: hook.result?.last_error_date, updates: hook.result?.allowed_updates } : said(hook),
+  };
+}
+
 export default async function telegram(req, res) {
+  if (req.method === 'GET' && sameSecret(req.headers?.['x-telegram-bot-api-secret-token'], process.env.TELEGRAM_WEBHOOK_SECRET)) {
+    return res.status(200).json(await diagnose());
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST only' });
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   // Names only, never values: says which setting is missing in this deployment.

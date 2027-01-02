@@ -1,4 +1,5 @@
 import { adminDb } from './_firebaseAdmin.js';
+import { telegramApi } from './_telegram.js';
 import { toStage } from './_orderStage.js';
 
 // POST /api/rate-order  { orderId, stars: 1-5, comment?, tags?: string[] }
@@ -31,15 +32,7 @@ async function notifyTeam(orderId, order, rating) {
     rating.tags.length ? `🏷 ${escHtml(rating.tags.join(', '))}` : '',
     rating.comment ? `💬 ${escHtml(rating.comment)}` : '',
   ].filter(Boolean);
-  try {
-    await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: chatId, text: lines.join('\n'), parse_mode: 'HTML' }),
-    });
-  } catch (err) {
-    console.error('rate-order: Telegram notify failed', err);
-  }
+  await telegramApi('sendMessage', { chat_id: chatId, text: lines.join('\n'), parse_mode: 'HTML' });
 }
 
 export default async function handler(req, res) {
